@@ -13,6 +13,7 @@ import { bindObservations, profileScope } from '../../services/chat-helper/profi
 import { createReviewVault, type StoredReviewDecision } from '../../services/chat-helper/review-vault'
 import type { Observation } from '../../services/chat-helper/profile'
 import HistoryPreview from './HistoryPreview.vue'
+import LocalScreenshot from './LocalScreenshot.vue'
 
 const props = defineProps<{ sessionId: string; limits: string }>()
 const emit = defineEmits<{ invalidate: []; identity: [] }>()
@@ -110,7 +111,13 @@ watch(() => props.limits, invalidate, { flush: 'sync' })
 watch([ids, useStyle], invalidate, { flush: 'sync' })
 onBeforeUnmount(() => { revision++; analysis?.abort() })
 
+const screenshot = ref<InstanceType<typeof LocalScreenshot>>()
+function appendTranscript(text: string) {
+  pasted.value += (pasted.value && !pasted.value.endsWith('\n') ? '\n' : '') + text
+}
+
 async function switchSource(next: 'none' | 'session' | 'paste') {
+  screenshot.value?.clear()
   source.value = next
   meId.value = otherId.value = pasted.value = ''
   members.value = []
@@ -218,12 +225,13 @@ async function analyze() {
   <div class="space-y-2 px-3 py-2 text-sm">
     <div class="flex flex-wrap gap-3 text-primary-600">
       <button type="button" @click="switchSource('session')">选择会话记录</button>
-      <button type="button" @click="switchSource('paste')">粘贴双方对话</button>
+      <button type="button" @click="switchSource('paste')">粘贴双方对话 / 截图</button>
       <button v-if="source !== 'none'" type="button" @click="switchSource('none')">清除背景</button>
     </div>
     <HistoryScopePicker v-if="source === 'session'" v-model:me-id="meId" v-model:other-id="otherId" :members="members" :busy="pending" :selected-count="ids.length" @preview="previewLocal" />
     <template v-if="source === 'paste'">
-      <textarea v-model="pasted" class="w-full rounded-lg border p-2 dark:bg-transparent" rows="4" aria-label="双方对话" placeholder="每行以 我： 或 对方： 开头，预览最近 100 条" />
+      <LocalScreenshot ref="screenshot" @invalidate="clearPreview" @append="appendTranscript" />
+      <textarea @paste="screenshot?.paste($event)" v-model="pasted" class="w-full rounded-lg border p-2 dark:bg-transparent" rows="4" aria-label="双方对话" placeholder="每行以 我： 或 对方： 开头，预览最近 100 条" />
       <button type="button" class="text-primary-600" @click="previewLocal">本机预览</button>
     </template>
     <template v-if="snapshot">

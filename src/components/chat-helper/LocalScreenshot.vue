@@ -1,0 +1,111 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, ref } from 'vue'
+import { createLocalScreenshot, pastedImage, transcribeLines, type ScreenshotLine } from '../../services/chat-helper/screenshot'
+
+const emit = defineEmits<{ append: [text: string]; invalidate: [] }>()
+const preview = ref('')
+const message = ref('')
+const loading = ref(false)
+const zoom = ref(false)
+const lines = ref<ScreenshotLine[]>([])
+const local = createLocalScreenshot(URL, async (url) => {
+  const image = new Image()
+  image.src = url
+  await image.decode()
+  return { width: image.naturalWidth, height: image.naturalHeight }
+})
+let version = 0
+const ready = computed(() => lines.value.length > 0 && lines.value.every((row) => row.side && row.text.trim()))
+
+function clear() {
+  version++
+  local.clear()
+  preview.value = message.value = ''
+  lines.value = []
+  loading.value = zoom.value = false
+}
+onBeforeUnmount(clear)
+
+function addLine() {
+  lines.value.push({ side: '', text: '' })
+}
+
+async function show(file: File) {
+  clear()
+  emit('invalidate')
+  const ticket = version
+  loading.value = true
+  try {
+    const url = await local.replace(file)
+    if (ticket !== version || !url) return
+    preview.value = url
+    addLine()
+  } catch (error) {
+    if (ticket === version) message.value = error instanceof Error ? error.message : '请选择其他图片。'
+  } finally {
+    if (ticket === version) loading.value = false
+  }
+}
+function choose(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (file) void show(file)
+}
+function paste(event: ClipboardEvent) {
+  const file = pastedImage(event.clipboardData)
+  if (!file) return
+  event.preventDefault()
+  event.stopPropagation()
+  void show(file)
+}
+function append() {
+  if (!ready.value) return
+  try {
+    emit('append', transcribeLines(lines.value))
+    clear()
+  } catch {
+    message.value = '请核对每行的发言人和原文。'
+  }
+}
+defineExpose({ paste, clear })
+</script>
+
+<template>
+  <section aria-label="本机截图校对" class="space-y-2 rounded-lg border border-gray-200 p-3 dark:border-gray-700" @paste="paste">
+    <div tabindex="0" class="rounded-md focus-visible:outline-2 focus-visible:outline-primary-500">
+      <label class="cursor-pointer font-medium text-primary-600 dark:text-primary-400">
+        选择截图
+        <input type="file" accept="image/png,image/jpeg,image/webp" class="sr-only" @change="choose" />
+      </label>
+      <span class="ml-2 text-xs">或点此按 Ctrl+V 粘贴图片</span>
+    </div>
+    <p class="text-xs text-gray-500 dark:text-gray-400">图片仅在本机显示。对照截图手动录入，不会自动识别或发送。</p>
+    <p v-if="message" role="alert">{{ message }}</p>
+    <div v-if="preview || loading" class="space-y-2">
+      <div class="flex items-center gap-3">
+        <span v-if="loading" role="status">正在读取图片…</span>
+        <button v-else type="button" :aria-pressed="zoom" @click="zoom = !zoom">{{ zoom ? '适应宽度' : '原图大小' }}</button>
+        <button type="button" class="ml-auto" @click="clear">移除截图和未添加的文字</button>
+      </div>
+      <div v-if="preview" class="max-h-64 overflow-auto rounded-md" tabindex="0" aria-label="截图预览">
+        <img :src="preview" alt="当前对话截图" :class="zoom ? 'max-w-none' : 'max-w-full'" />
+      </div>
+      <template v-if="preview">
+        <div v-for="(line, index) in lines" :key="index" class="flex flex-wrap gap-2">
+          <select v-model="line.side" :aria-label="`第 ${index + 1} 条发言人`" class="rounded border bg-transparent">
+            <option value="" disabled>发言人</option>
+            <option>我</option>
+            <option>对方</option>
+          </select>
+          <input v-model="line.text" :aria-label="`第 ${index + 1} 条原文`" placeholder="按截图填写一条原话" class="min-w-0 flex-1 rounded border bg-transparent px-2" />
+          <button type="button" :aria-label="`移除第 ${index + 1} 条`" @click="lines.splice(index, 1)">移除</button>
+        </div>
+        <div class="flex flex-wrap gap-3 text-primary-600 dark:text-primary-400">
+          <button type="button" @click="addLine">再录一条</button>
+          <button type="button" class="disabled:opacity-50" :disabled="!ready" @click="append">添加到下方文字并移除截图</button>
+        </div>
+      </template>
+    </div>
+  </section>
+</template>

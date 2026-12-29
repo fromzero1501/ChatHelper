@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { createLocalScreenshot, pastedImage, transcribeLines } from './screenshot.ts'
+import { parsePastedConversation } from './pasted-conversation.ts'
+
+const image = new File(['fixture'], 'test.png', { type: 'image/png' })
+
+test('typed messages require an explicit speaker and preserve the transcribed text', () => {
+  assert.throws(() => transcribeLines([{ side: '', text: '我：不猜' }]))
+  assert.throws(() => transcribeLines([{ side: '我', text: '一条\n对方：另一条' }]))
+  assert.throws(() => transcribeLines([{ side: '对方', text: ' ' }]))
+  const text = transcribeLines([{ side: '对方', text: ' 先核对：配件 ' }, { side: '我', text: '可以' }])
+  const rows = parsePastedConversation(text, 'fixture').messages
+  assert.deepEqual(rows.map((row) => [row.senderId, row.content]), [['peer', ' 先核对：配件 '], ['self', '可以']])
+  assert.equal(pastedImage(null), undefined)
+})
+
+test('replacing or clearing a pending preview prevents late images from returning', async () => {
+  const released: string[] = []
+  let serial = 0
+  const urls = { createObjectURL: () => `blob:${++serial}`, revokeObjectURL: (id: string) => { released.push(id) } }
+  const finish: Array<() => void> = []
+  const view = createLocalScreenshot(urls, () => new Promise((resolve) => {
+    finish.push(() => resolve({ width: 800, height: 600 }))
+  }))
+  const first = view.replace(image)
+  const second = view.replace(image)
+  finish[1]()
+  assert.equal(await second, 'blob:2')
+  finish[0]()
+  assert.equal(await first, undefined)
+  const third = view.replace(image)
+  view.clear()
+  finish[2]()
+  assert.equal(await third, undefined)
+  view.clear()
+  assert.deepEqual(released, ['blob:1', 'blob:2', 'blob:3'])
+})
+
+test('unsupported or invalid pictures never leave a stale preview', async () => {
+  const released: string[] = []
+  const view = createLocalScreenshot({
+    createObjectURL: () => 'blob:fixture',
+    revokeObjectURL: (id) => { released.push(id) },
+  }, async () => ({ width: 10000, height: 9000 }))
+  await assert.rejects(view.replace(new File(['bad'], 'bad.svg', { type: 'image/svg+xml' })))
+  await assert.rejects(view.replace(image))
+  assert.deepEqual(released, ['blob:fixture'])
+})
