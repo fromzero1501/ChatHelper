@@ -24,3 +24,26 @@ describe('communication brief', () => {
     expect(() => prepareBrief({ ...base, incoming: '  ' })).toThrow('请先填写对方的消息')
   })
 })
+
+describe('routing realistic conversations without manual switching', () => {
+  it.each([
+    ['５５００最低了，再低不卖了', '', 'negotiation'],
+    ['最低 ５４００，今天能来吗？', '', 'negotiation'],
+    ['你这台机子 5300 能出吗？', '', 'negotiation'],
+    ['朋友报价多少才合适', '', 'negotiation'],
+    ['报个价吧', '我想安慰他，不要砍价', 'relationship'],
+    ['已签收但配件没有收到，报价是 5300', '', 'service'],
+    ['想退差价，能便宜点吗？', '', 'service'],
+    ['刚才的误会', '不是要退款，我想谈价', 'negotiation'],
+    ['我要退款', '先跟对方道歉', 'relationship'],
+    ['你能便宜一点吗', '请帮我自然回复', 'negotiation'],
+    ['今天晚上有空吗？', '', 'relationship'],
+  ] as const)('routes %s by the immediate objective', (incoming, goal, expected) => {
+    expect(selectExpert({ mode: 'auto', incoming, goal })).toBe(expected)
+  })
+
+  it('preserves full width digits and spacing in the actual evidence', () => {
+    const incoming = '最低 ５４００，今天能来吗？'
+    expect(prepareBrief({ ...base, incoming }).context.incoming).toBe(incoming)
+  })
+})

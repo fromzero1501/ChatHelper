@@ -22,14 +22,29 @@ const specialties: Record<Expert, string> = {
   service: '先回应客户实际诉求，再给可执行的核实步骤。不编造订单状态、赔偿、发货时间或售后政策。',
 }
 
+// Match the requested action first. A price in a complaint is not a request to bargain.
+function classifyIntent(raw: string): Expert | undefined {
+  const text = raw.normalize('NFKC').replace(/\s+/g, '')
+  const action = text.replace(
+    /(?:不用|不要|不想|不必|先别|别再|无需|不是要|不需要)(?:再|继续|帮我)?(?:谈价|砍价|还价|讲价|议价|退款|退货|换货|投诉|道歉|安慰|谈薪|压价)/g,
+    ''
+  )
+  if (/售后|退款|退货|退换|换货|退差价|退钱|退回运费|投诉|物流|补发|催发货|客诉|赔付|赔偿|漏发|发错|没收到|破损|质量问题|签收|催单|快递到哪|什么时候发货/.test(action)) {
+    return 'service'
+  }
+  if (/砍价|报价|还价|谈价|谈判|谈薪|议价|讲价|压价|预算|底价|包邮|自提|便宜(?:一)?点|能少|再少|最低(?:价|多少)|成交价|让价|优惠点|打折|收购价|到手价|\d+(?:元|块)?(?:能出|出吗|能卖|卖吗|包邮|能拿|不卖|不出|拿下|最低)|(?:最低|最少|一口价|只要|降到|最多出|到手|少不了)[:：¥￥]?\d+/.test(action)) {
+    return 'negotiation'
+  }
+  if (/道歉|安慰|和好|暧昧|感情|约会|吵架|表白|分手|误会|和解|婉拒|不开心|闹矛盾/.test(action)) {
+    return 'relationship'
+  }
+  if (/客服|客户|买家|顾客/.test(action)) return 'service'
+  return undefined
+}
+
 export function selectExpert(brief: Brief): Expert {
   if (brief.mode !== 'auto') return brief.mode
-  for (const text of [brief.goal, brief.incoming]) {
-    if (/售后|退[款货]|换货|投诉|物流|补发|客服|催发货|客诉|赔付/.test(text)) return 'service'
-    if (/砍价|报价|还价|谈判|谈薪|议价|预算|底价|包邮|自提|便宜点|最低价|成交价/.test(text)) return 'negotiation'
-    if (/道歉|安慰|和好|暧昧|感情|约会|吵架|表白|分手|朋友|误会/.test(text)) return 'relationship'
-  }
-  return 'relationship'
+  return classifyIntent(brief.goal) ?? classifyIntent(brief.incoming) ?? 'relationship'
 }
 
 export function prepareBrief(brief: Brief) {
