@@ -48,3 +48,28 @@ export function refreshSelection(previous: ApprovedContext, latest: SessionHisto
   }
   return previous
 }
+
+// The clipboard is a separate user action. Never rely on validation from an earlier generation.
+export async function canCopySelection(
+  expected: ApprovedContext | undefined,
+  load: () => Promise<ApprovedContext | undefined>,
+  isCurrent: () => boolean
+): Promise<boolean> {
+  if (!isCurrent()) return false
+  if (!expected) return true
+  try {
+    const current = await load()
+    if (!current || !isCurrent() || current.useStyle !== expected.useStyle) return false
+    const a = expected.consent
+    const b = current.consent
+    if (a.sessionId !== b.sessionId || a.meId !== b.meId || a.otherId !== b.otherId) return false
+    if (a.approved.length !== b.approved.length) return false
+    const selected = new Set(b.approved.map((row) => row.messageId))
+    if (selected.size !== a.approved.length || a.approved.some((row) => !selected.has(row.messageId))) return false
+    const before = approvedExcerpts(expected.input, a)
+    const after = approvedExcerpts(current.input, b)
+    return before.length === a.approved.length && JSON.stringify(before) === JSON.stringify(after)
+  } catch {
+    return false
+  }
+}

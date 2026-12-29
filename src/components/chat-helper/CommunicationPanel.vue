@@ -15,6 +15,7 @@ export interface CommunicationPanelState {
 }
 
 export interface CommunicationPanelOptions {
+  beforeCopy?: () => Promise<boolean>
   wrapState?: (state: CommunicationPanelState) => CommunicationPanelState
   prepare: (brief: Brief) => unknown
   generate: (brief: Brief) => Promise<string>
@@ -102,6 +103,7 @@ export function createCommunicationPanelController(options: CommunicationPanelOp
   }
 
   async function copySuggestion() {
+    const version = requestId
     const text = state.suggestion
     if (!text) {
       state.copyStatus = ''
@@ -109,6 +111,15 @@ export function createCommunicationPanelController(options: CommunicationPanelOp
       return
     }
     try {
+      if (options.beforeCopy) {
+        const allowed = await options.beforeCopy()
+        if (version !== requestId || state.suggestion !== text) return
+        if (!allowed) {
+          invalidateDraft()
+          state.error = '历史记录已变化或暂时无法核对，请重新预览并生成。'
+          return
+        }
+      }
       await options.copy(text)
       if (state.suggestion !== text) return
       state.copyStatus = '已复制建议，请自行确认后发送'
@@ -134,11 +145,13 @@ import { computed, onBeforeUnmount, reactive, watch } from 'vue'
 import { expertLabels, prepareBrief } from '@/services/chat-helper/brief'
 
 const props = defineProps<{
+  beforeCopy?: () => Promise<boolean>
   scopeId: string
   generate: (brief: Brief) => Promise<string>
 }>()
 
 const controller = createCommunicationPanelController({
+  beforeCopy: () => props.beforeCopy?.() ?? Promise.resolve(true),
   wrapState: (initial) => reactive(initial),
   prepare: prepareBrief,
   generate: (brief) => props.generate(brief),

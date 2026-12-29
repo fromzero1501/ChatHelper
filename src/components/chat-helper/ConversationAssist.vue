@@ -4,6 +4,8 @@ import { createReplySession } from '../../services/chat-helper/reply'
 import CommunicationPanel from './CommunicationPanel.vue'
 import HistoryAssist from './HistoryAssist.vue'
 import { draftWithHistory } from '../../services/chat-helper/context-draft'
+import type { ApprovedContext } from '../../services/chat-helper/context-draft'
+import { canCopySelection } from '../../services/chat-helper/selection-context'
 import type { Brief } from '../../services/chat-helper/brief'
 
 const props = defineProps<{ sessionId: string; conversationId?: string | number | null }>()
@@ -20,8 +22,17 @@ const identity = ref(0)
 const limits = ref('')
 const panel = ref<InstanceType<typeof CommunicationPanel>>()
 let epoch = 0
+let draftContext: ApprovedContext | undefined
+let draftEpoch = -1
+
+function beforeCopy() {
+  const version = draftEpoch
+  return canCopySelection(draftContext, async () => history.value?.approved(), () => version === epoch && version === draftEpoch)
+}
 function invalidate() {
   epoch++
+  draftContext = undefined
+  draftEpoch = -1
   session.reset()
   panel.value?.invalidateDraft()
 }
@@ -33,6 +44,8 @@ function changeIdentity() {
 function edited(value: string) {
   limits.value = value
   epoch++
+  draftContext = undefined
+  draftEpoch = -1
   session.reset()
 }
 async function generate(brief: Brief) {
@@ -51,11 +64,15 @@ async function generate(brief: Brief) {
     }
   }
   if (ticket !== epoch) throw new Error('条件已变化，请重新生成。')
+  draftContext = context
+  draftEpoch = ticket
   return draft
 }
 function close() {
   limits.value = ''
   epoch++
+  draftContext = undefined
+  draftEpoch = -1
   session.reset()
   open.value = false
 }
@@ -86,7 +103,7 @@ onDeactivated(close)
         生成时会将对方消息和沟通目标提交给当前模型。私密限制仅在本机检查，不会自动发送回复。
       </p>
       <HistoryAssist ref="history" :session-id="props.sessionId" :limits="limits" @identity="changeIdentity" @invalidate="invalidate" />
-      <CommunicationPanel ref="panel" :key="identity" :scope-id="scope" :generate="generate" @edited="edited" />
+      <CommunicationPanel ref="panel" :key="identity" :scope-id="scope" :generate="generate" :before-copy="beforeCopy" @edited="edited" />
     </section>
   </div>
 </template>

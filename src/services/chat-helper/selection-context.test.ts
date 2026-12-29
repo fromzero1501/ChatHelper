@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { confirmSelection, refreshSelection, type ReadyPreview } from './selection-context.ts'
+import { canCopySelection, confirmSelection, refreshSelection, type ReadyPreview } from './selection-context.ts'
 import { selectHistory } from './history.ts'
 import { draftWithHistory } from './context-draft.ts'
 
@@ -53,4 +53,21 @@ test('a late change to unselected personal messages cannot silently change appro
   assert.deepEqual(JSON.parse(request.user).history, [{ role: 'other', content: '对方的原话' }])
   assert.doesNotMatch(request.user + request.system, /后续同步|第五条/)
   assert.doesNotThrow(() => refreshSelection(withStyle, shown))
+})
+
+test('copy rejects edited or missing sources and a contact switch during the read', async () => {
+  const original = confirmSelection(create(), [11], false)
+  const current = () => true
+  assert.equal(await canCopySelection(original, async () => original, current), true)
+  assert.equal(await canCopySelection(original, async () => undefined, current), false)
+  const changed = confirmSelection(create('新的发言'), [11], false)
+  assert.equal(await canCopySelection(original, async () => changed, current), false)
+  const another = { ...original, consent: { ...original.consent, otherId: 'somebody-else' } }
+  assert.equal(await canCopySelection(original, async () => another, current), false)
+  assert.equal(await canCopySelection(original, async () => { throw new Error('offline') }, current), false)
+  let active = true
+  const pending = canCopySelection(original, async () => original, () => active)
+  active = false
+  assert.equal(await pending, false)
+  assert.equal(await canCopySelection(undefined, async () => { throw new Error() }, current), true)
 })
