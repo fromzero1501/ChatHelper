@@ -1,0 +1,44 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { selectHistory, type HistorySelectionInput, type SelectedHistoryMessage } from './history'
+import { analyzeUserStyle } from './style'
+
+// This preview contains raw local data and must never be serialized as a model request.
+export function makeLocalPreview(input: HistorySelectionInput) {
+  const { messages } = selectHistory(input)
+  const own = messages.filter((row) => row.role === 'me')
+  const counterpart = messages.filter((row) => row.role === 'other')
+  return {
+    messages,
+    ownCount: own.length,
+    otherCount: counterpart.length,
+    style: analyzeUserStyle(own, input.sessionId),
+  }
+}
+
+export interface HistoryConsent {
+  sessionId: string
+  meId: string | number
+  otherId: string | number
+  approved: readonly Pick<SelectedHistoryMessage, 'messageId' | 'content' | 'senderId' | 'sessionId'>[]
+}
+
+// Consent covers exact rows, not just mutable identifiers. Do not partially approve a stale selection.
+export function approvedExcerpts(input: HistorySelectionInput, consent: HistoryConsent) {
+  if (
+    input.sessionId !== consent.sessionId ||
+    input.meId !== consent.meId ||
+    input.otherId !== consent.otherId ||
+    !consent.approved.length
+  ) return []
+  const selected = selectHistory(input).messages
+  const ids = new Set<number>()
+  for (const item of consent.approved) {
+    if (ids.has(item.messageId) || item.sessionId !== input.sessionId) return []
+    const source = selected.find((row) => row.messageId === item.messageId)
+    if (!source || source.content !== item.content || source.senderId !== item.senderId) return []
+    ids.add(item.messageId)
+  }
+  return selected
+    .filter((row) => ids.has(row.messageId))
+    .map(({ role, content }) => ({ role, content }))
+}
