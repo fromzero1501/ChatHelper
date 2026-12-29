@@ -176,7 +176,7 @@ function selectMode(mode: Mode) {
   state.mode = mode
 }
 
-const emit = defineEmits<{ edited: [limits: string] }>()
+const emit = defineEmits<{ edited: [limits: string]; cancel: [] }>()
 watch(
   () => [state.incoming, state.goal, state.mode, state.limits],
   () => {
@@ -266,7 +266,10 @@ defineExpose({ invalidateDraft: controller.invalidateDraft })
       >
         {{ state.loading ? '生成中…' : '生成建议' }}
       </button>
-      <span v-if="state.loading" class="text-xs text-gray-500 dark:text-gray-400">正在生成，请稍候…</span>
+      <div v-if="state.loading" class="flex items-center gap-3 text-xs">
+        <span role="status" class="text-gray-500 dark:text-gray-400">正在生成，请稍候…</span>
+        <button type="button" class="rounded border px-2 py-1" @click="emit('cancel')">停止生成</button>
+      </div>
     </div>
 
     <p

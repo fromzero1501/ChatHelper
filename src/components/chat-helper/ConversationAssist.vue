@@ -103,7 +103,7 @@ onDeactivated(close)
         生成时会将对方消息和沟通目标提交给当前模型。私密限制仅在本机检查，不会自动发送回复。
       </p>
       <HistoryAssist ref="history" :session-id="props.sessionId" :limits="limits" @identity="changeIdentity" @invalidate="invalidate" />
-      <CommunicationPanel ref="panel" :key="identity" :scope-id="scope" :generate="generate" :before-copy="beforeCopy" @edited="edited" />
+      <CommunicationPanel @cancel="invalidate" ref="panel" :key="identity" :scope-id="scope" :generate="generate" :before-copy="beforeCopy" @edited="edited" />
     </section>
   </div>
 </template>

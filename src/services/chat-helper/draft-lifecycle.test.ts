@@ -89,3 +89,20 @@ test('a gentler variant must still block an unauthorized payment promise', async
   const session = createReplySession(async () => '我现在就付款。')
   await assert.rejects(session.generate({ ...input, variant: 'gentle' }), /付款.*拦截/)
 })
+
+test('stopping aborts a pending reply and a late result cannot replace a retry', async () => {
+  let finish!: (text: string) => void
+  let first: AbortSignal | undefined
+  const session = createReplySession(async ({ signal }) => {
+    if (first) return '重新生成的回复'
+    first = signal
+    return new Promise<string>((resolve) => { finish = resolve })
+  })
+  const pending = session.generate(input)
+  assert.ok(first)
+  session.reset()
+  assert.equal(first.aborted, true)
+  assert.equal(await session.generate(input), '重新生成的回复')
+  finish('过期草稿')
+  await assert.rejects(pending, /取消/)
+})

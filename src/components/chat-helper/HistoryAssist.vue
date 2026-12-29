@@ -86,6 +86,7 @@ const hints = computed(() => snapshot.value ? buildStyleHints(makeLocalPreview(c
 function invalidate() {
   revision++
   analysis?.abort()
+  analysis = undefined
   pending.value = false
   observations.value = []
   saving.value = false
@@ -162,6 +163,14 @@ async function approved(): Promise<ApprovedContext | undefined> {
   return refreshSelection(value, latest)
 }
 defineExpose({ approved })
+function stopAnalysis() {
+  if (!analysis) return
+  revision++
+  analysis.abort()
+  analysis = undefined
+  pending.value = false
+}
+
 async function analyze() {
   if (otherCount.value < 2 || pending.value) return
   invalidate()
@@ -196,7 +205,12 @@ async function analyze() {
     if (!reviewed.length) error.value = '没有可由两条不同原文支持的观察。'
   } catch {
     if (ticket === revision) error.value = '本次分析未完成，请检查模型和所选消息后重试。'
-  } finally { if (ticket === revision) pending.value = false }
+  } finally {
+    if (ticket === revision) {
+      analysis = undefined
+      pending.value = false
+    }
+  }
 }
 </script>
 
@@ -217,6 +231,7 @@ async function analyze() {
       <label v-if="hints.length" class="block"><input v-model="useStyle" type="checkbox" /> 仅参考我的表达习惯：{{ hints.join('，') }}</label>
       <p class="text-xs text-gray-500">生成回复将附带勾选的 {{ ids.length }} 条原文。分析只发送勾选的对方发言，原文中的个人信息不会自动删除。</p>
       <button type="button" :disabled="pending || otherCount < 2" class="text-primary-600 disabled:opacity-50" @click="analyze">分析对方的 {{ otherCount }} 条发言（至少两条）</button>
+      <button v-if="pending && snapshot" type="button" class="ml-3 rounded border px-2 py-1 text-xs" @click="stopAnalysis">停止分析</button>
       <p v-if="storageNotice" role="status">{{ storageNotice }}</p>
       <p v-if="observations.length" class="text-xs text-gray-500">
         {{ source === 'session' ? '否定和手写更正仅保存在本机，按相同原文匹配，不发给模型。' : '粘贴记录没有固定联系人，纠错只在本次分析中有效。' }}
