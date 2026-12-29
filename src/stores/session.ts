@@ -1,0 +1,408 @@
+import { defineStore } from 'pinia'
+import { ref, computed, reactive } from 'vue'
+import type { AnalysisSession, ChatType } from '@/types/base'
+import { useDataService } from '@/services'
+import { clearSessionTimeState } from '@/composables/useTimeSelect'
+import { useLayoutStore } from './layout'
+
+/** 侧边栏筛选类型 */
+export type SessionFilterType = 'all' | ChatType
+
+/** 侧边栏排序字段 */
+export type SessionSortField = 'importedAt' | 'lastMessageTs' | 'messageCount'
+
+/** 排序方向 */
+export type SessionSortOrder = 'asc' | 'desc'
+
+export type SessionLoadState = 'idle' | 'loading' | 'ready' | 'error'
+
+export const useSessionStore = defineStore(
+  'session',
+  () => {
+    // The catalog owns membership and order. A direct link can load an entity before the catalog.
+    const sessionsById = reactive(new Map<string, AnalysisSession>())
+    const catalogIds = ref<string[]>([])
+    const sessions = computed(() => catalogIds.value.map((id) => sessionsById.get(id)!))
+
+    function getSessionById(id: string | null): AnalysisSession | null {
+      return id ? (sessionsById.get(id) ?? null) : null
+    }
+
+    // Reads never advance these versions. A notification without an ID only wakes mounted consumers.
+    const dataVersions = reactive(new Map<string, number>())
+    const unknownTargetVersion = ref(0)
+    let nextVersion = 0
+
+    function getSessionDataVersion(id: string | null) {
+      return id ? Math.max(dataVersions.get(id) ?? 0, unknownTargetVersion.value) : 0
+    }
+
+    function invalidateSessionData(ids: readonly string[] | null) {
+      const version = ++nextVersion
+      if (ids === null) unknownTargetVersion.value = version
+      else
+        for (const id of new Set(ids)) {
+          if (id) dataVersions.set(id, version)
+        }
+    }
+
+    function refreshSessionData(ids: readonly string[] | null) {
+      invalidateSessionData(ids)
+      return loadSessions()
+    }
+
+    function forgetSession(id: string) {
+      detailRequests.delete(id)
+      sessionsById.delete(id)
+      dataVersions.delete(id)
+      clearSessionTimeState(id)
+      useLayoutStore().clearSessionRecords(id)
+    }
+
+    function mergeSession(data: AnalysisSession) {
+      const current = sessionsById.get(data.id)
+      if (current) return Object.assign(current, data)
+      sessionsById.set(data.id, data)
+      return sessionsById.get(data.id)!
+    }
+
+    // Keep overrides only for outstanding reads. A null entry marks a confirmed deletion.
+    type CatalogChanges = Map<string, Partial<AnalysisSession> | null>
+    let catalogChanges: CatalogChanges | undefined
+    const detailRequests = new Map<
+      string,
+      {
+        promise: Promise<AnalysisSession | null>
+        changes: Partial<AnalysisSession>
+        catalog: CatalogChanges | undefined
+        superseded: boolean
+      }
+    >()
+
+    function patchSession(id: string, fields: Partial<AnalysisSession>) {
+      const session = sessionsById.get(id)
+      if (session) Object.assign(session, fields)
+      const pending = detailRequests.get(id)
+      if (pending) Object.assign(pending.changes, fields)
+      if (catalogChanges && catalogChanges.get(id) !== null) {
+        catalogChanges.set(id, { ...catalogChanges.get(id), ...fields })
+      }
+    }
+
+    function loadSession(id: string): Promise<AnalysisSession | null> {
+      const pending = detailRequests.get(id)
+      if (pending) return pending.promise
+
+      const catalog = catalogChanges
+      const changes: Partial<AnalysisSession> = {}
+      const promise: Promise<AnalysisSession | null> = useDataService()
+        .getSession(id)
+        .then((data) => {
+          const request = detailRequests.get(id)
+          if (!data || request?.promise !== promise) return null
+          if (request.superseded) return getSessionById(id)
+          const session = mergeSession({ ...data, ...changes })
+          // A catalog already in progress may still contain an older snapshot.
+          if (catalog && catalog === catalogChanges) catalog.set(id, session)
+          return session
+        })
+        .finally(() => {
+          if (detailRequests.get(id)?.promise === promise) detailRequests.delete(id)
+        })
+      detailRequests.set(id, { promise, changes, catalog, superseded: false })
+      return promise
+    }
+
+    // 是否初始化完成
+    const isInitialized = ref(false)
+    const loadState = ref<SessionLoadState>('idle')
+    const loadError = ref<string | null>(null)
+    let sessionLoadPromise: Promise<void> | null = null
+    let sessionRefreshQueued = false
+
+    /**
+     * 从数据库加载会话列表
+     */
+    async function requestSessionCatalog(): Promise<void> {
+      loadState.value = 'loading'
+      loadError.value = null
+      const changes: CatalogChanges = new Map()
+      catalogChanges = changes
+      try {
+        const list = await useDataService().getSessions()
+        const ids = new Set<string>()
+        for (const item of list) {
+          const fields = changes.get(item.id)
+          if (fields === null) continue
+          ids.add(item.id)
+          // Keep sharing the pending request, but ignore any snapshot older than this catalog.
+          const detail = detailRequests.get(item.id)
+          if (detail && detail.catalog !== changes) detail.superseded = true
+          mergeSession(fields ? { ...item, ...fields } : item)
+        }
+        // Only a previously listed chat can disappear from the catalog. A direct link may arrive first.
+        for (const id of catalogIds.value) {
+          if (ids.has(id)) continue
+          if (changes.get(id)) {
+            ids.add(id)
+          } else {
+            forgetSession(id)
+          }
+        }
+        catalogIds.value = [...ids]
+        isInitialized.value = true
+        loadState.value = 'ready'
+      } catch (error) {
+        loadState.value = 'error'
+        loadError.value = error instanceof Error ? error.message : String(error)
+        throw error
+      } finally {
+        catalogChanges = undefined
+      }
+    }
+
+    async function drainSessionRefreshQueue(): Promise<void> {
+      let finalError: unknown = null
+      let finalRequestFailed = false
+
+      do {
+        // 活动请求期间的多次刷新只合并为一次后续请求，避免旧快照吞掉数据变更后的刷新。
+        sessionRefreshQueued = false
+        try {
+          await requestSessionCatalog()
+          finalError = null
+          finalRequestFailed = false
+        } catch (error) {
+          finalError = error
+          finalRequestFailed = true
+        }
+      } while (sessionRefreshQueued)
+
+      sessionLoadPromise = null
+      if (finalRequestFailed) throw finalError
+    }
+
+    async function loadSessions(options: { throwOnError?: boolean } = {}) {
+      if (sessionLoadPromise) {
+        sessionRefreshQueued = true
+      } else {
+        sessionLoadPromise = drainSessionRefreshQueue()
+      }
+
+      try {
+        await sessionLoadPromise
+      } catch (error) {
+        console.error('加载会话列表失败:', error)
+        if (options.throwOnError) {
+          isInitialized.value = false
+          throw error
+        }
+        isInitialized.value = true
+      }
+    }
+
+    function handleSessionDeleted(id: string) {
+      catalogChanges?.set(id, null)
+      catalogIds.value = catalogIds.value.filter((sessionId) => sessionId !== id)
+      forgetSession(id)
+      return loadSessions()
+    }
+
+    /**
+     * 删除会话
+     */
+    async function deleteSession(id: string): Promise<boolean> {
+      try {
+        const success = await useDataService().deleteSession(id)
+        if (success) {
+          await handleSessionDeleted(id)
+        }
+        return success
+      } catch (error) {
+        console.error('删除会话失败:', error)
+        return false
+      }
+    }
+
+    /**
+     * 重命名会话
+     */
+    async function renameSession(id: string, newName: string): Promise<boolean> {
+      try {
+        const success = await useDataService().renameSession(id, newName)
+        if (success) patchSession(id, { name: newName })
+        return success
+      } catch (error) {
+        console.error('重命名会话失败:', error)
+        return false
+      }
+    }
+
+    /**
+     * 更新会话的所有者
+     */
+    async function updateSessionOwnerId(id: string, ownerId: string | null): Promise<boolean> {
+      try {
+        const success = await useDataService().updateSessionOwnerId(id, ownerId)
+        if (success) {
+          patchSession(id, {
+            ownerId,
+            ownerName: null,
+            ownerStatus: ownerId ? 'unresolved' : 'missing',
+            ...(ownerId ? { ownerExcluded: false } : {}),
+          })
+          invalidateSessionData([id])
+        }
+        return success
+      } catch (error) {
+        console.error('更新会话所有者失败:', error)
+        return false
+      }
+    }
+
+    /**
+     * 手动选择"我是谁"：写入当前会话 owner，更新平台 owner profile，
+     * 并批量应用到同平台其他未设置 owner 的会话
+     */
+    async function setOwnerAndApplyProfile(id: string, ownerPlatformId: string) {
+      const result = await useDataService().setOwnerAndApplyProfile(id, ownerPlatformId)
+      const affectedIds = [id, ...result.updatedSessionIds]
+      for (const sessionId of affectedIds) {
+        const ownerId = result.updatedSessionOwnerIds[sessionId] ?? result.ownerId
+        patchSession(sessionId, { ownerId, ownerName: ownerId, ownerStatus: 'resolved', ownerExcluded: false })
+      }
+      invalidateSessionData(affectedIds)
+      return result
+    }
+
+    /**
+     * 尝试用已保存的平台 owner profile 自动补全会话 owner（唯一匹配才写入）
+     */
+    async function tryApplyOwnerProfile(id: string, notify = true) {
+      const result = await useDataService().tryApplyOwnerProfile(id)
+      if (result.applied && result.ownerId) {
+        patchSession(id, {
+          ownerId: result.ownerId,
+          ownerName: result.ownerId,
+          ownerStatus: 'resolved',
+          ownerExcluded: false,
+        })
+        if (notify) invalidateSessionData([id])
+      }
+      return result
+    }
+
+    /**
+     * 用户确认当前对话中没有自己：排除个人统计与自动 owner 补全
+     */
+    async function excludeOwnerSession(id: string): Promise<boolean> {
+      const success = await useDataService().excludeOwnerSession(id)
+      if (success) {
+        patchSession(id, { ownerExcluded: true })
+        invalidateSessionData([id])
+      }
+      return success
+    }
+
+    // 置顶会话 ID 列表
+    const pinnedSessionIds = ref<string[]>([])
+
+    // 侧边栏筛选/排序状态
+    const filterType = ref<SessionFilterType>('all')
+    const sortField = ref<SessionSortField>('importedAt')
+    const sortOrder = ref<SessionSortOrder>('desc')
+
+    // 排序后的会话列表（含筛选 + 排序 + 置顶）
+    const sortedSessions = computed(() => {
+      // 1. 筛选
+      let filtered = sessions.value
+      if (filterType.value !== 'all') {
+        filtered = filtered.filter((s) => s.type === filterType.value)
+      }
+
+      // 2. 建立置顶索引映射
+      const pinIndexMap = new Map(pinnedSessionIds.value.map((id, index) => [id, index]))
+      const dir = sortOrder.value === 'desc' ? -1 : 1
+
+      return [...filtered].sort((a, b) => {
+        const aPinIndex = pinIndexMap.get(a.id)
+        const bPinIndex = pinIndexMap.get(b.id)
+        const aPinned = aPinIndex !== undefined
+        const bPinned = bPinIndex !== undefined
+
+        // 两个都置顶：后置顶的（index 大的）排前面
+        if (aPinned && bPinned) {
+          return bPinIndex! - aPinIndex!
+        }
+        // 只有一个置顶：置顶的排前面
+        if (aPinned && !bPinned) return -1
+        if (!aPinned && bPinned) return 1
+
+        // 都不置顶：按用户选择的字段排序
+        const field = sortField.value
+        const aVal = a[field] ?? 0
+        const bVal = b[field] ?? 0
+        if (aVal !== bVal) return (aVal - bVal) * dir
+        return 0
+      })
+    })
+
+    /**
+     * 切换会话置顶状态
+     */
+    function togglePinSession(id: string) {
+      const index = pinnedSessionIds.value.indexOf(id)
+      if (index !== -1) {
+        pinnedSessionIds.value.splice(index, 1)
+      } else {
+        pinnedSessionIds.value.push(id)
+      }
+    }
+
+    /**
+     * 检查会话是否已置顶
+     */
+    function isPinned(id: string): boolean {
+      return pinnedSessionIds.value.includes(id)
+    }
+
+    return {
+      sessionsById,
+      catalogIds,
+      sessions,
+      sortedSessions,
+      getSessionById,
+      getSessionDataVersion,
+      invalidateSessionData,
+      refreshSessionData,
+      loadSession,
+      pinnedSessionIds,
+      filterType,
+      sortField,
+      sortOrder,
+      isInitialized,
+      loadState,
+      loadError,
+      // 会话操作
+      loadSessions,
+      deleteSession,
+      handleSessionDeleted,
+      renameSession,
+      updateSessionOwnerId,
+      setOwnerAndApplyProfile,
+      tryApplyOwnerProfile,
+      excludeOwnerSession,
+      togglePinSession,
+      isPinned,
+    }
+  },
+  {
+    persist: {
+      pick: ['filterType', 'sortField', 'sortOrder'],
+      storage: localStorage,
+    },
+    backendPersist: {
+      pick: ['pinnedSessionIds'],
+    },
+  }
+)
