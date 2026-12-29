@@ -1,0 +1,101 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { detectTradeSide, parseAmount, reviewQuote, toModelQuoteContext } from './transaction.ts'
+
+function units(raw: string | number): bigint {
+  const result = parseAmount(raw)
+  assert.equal(result.ok, true, `expected valid amount: ${String(raw)}`)
+  if (!result.ok) throw new Error('unreachable')
+  return result.amount.units
+}
+
+test('parses exact decimal amounts with 万, commas, and full-width forms', () => {
+  assert.equal(units('1.2万'), 12_000_000_000n)
+  assert.equal(units('1.5万元'), 15_000_000_000n)
+  assert.equal(units('12,000'), 12_000_000_000n)
+  assert.equal(units('1,200.50元'), 1_200_500_000n)
+  assert.equal(units('１，２００．５０'), 1_200_500_000n)
+  assert.equal(units('￥１２，０００'), 12_000_000_000n)
+  assert.equal(units('1000块'), 1_000_000_000n)
+  assert.equal(units('0.000001万'), 10_000n)
+  assert.equal(units('99999999999999999999'), 99_999_999_999_999_999_999_000_000n)
+  const parsed = parseAmount('1.500万')
+  assert.equal(parsed.ok && parsed.amount.normalized, '15000')
+})
+
+test('rejects invalid, negative, and over-precise amounts', () => {
+  assert.deepEqual(parseAmount(''), { ok: false, reason: 'empty' })
+  assert.deepEqual(parseAmount('  '), { ok: false, reason: 'empty' })
+  assert.deepEqual(parseAmount('-1000'), { ok: false, reason: 'negative' })
+  assert.deepEqual(parseAmount('－１０００'), { ok: false, reason: 'negative' })
+  assert.deepEqual(parseAmount('1000左右'), { ok: false, reason: 'invalid' })
+  assert.deepEqual(parseAmount('1000-1200'), { ok: false, reason: 'invalid' })
+  assert.deepEqual(parseAmount('1,20'), { ok: false, reason: 'invalid' })
+  assert.deepEqual(parseAmount('1万2'), { ok: false, reason: 'invalid' })
+  assert.deepEqual(parseAmount('abc'), { ok: false, reason: 'invalid' })
+  assert.deepEqual(parseAmount('0.0000001'), { ok: false, reason: 'too_precise' })
+  assert.deepEqual(parseAmount(Number.POSITIVE_INFINITY), { ok: false, reason: 'invalid' })
+})
+
+test('buy quotes must not exceed the max price and sell quotes must not go below the floor', () => {
+  const buyMax = { side: 'buy' as const, maxPrice: '1.2万' }
+  assert.equal(reviewQuote({ ...buyMax, quote: '12,000' }).status, 'within_limit')
+  assert.equal(reviewQuote({ ...buyMax, quote: '12000.000001' }).reason, 'above_max')
+  assert.equal(reviewQuote({ ...buyMax, quote: '11,999.99' }).withinLimit, true)
+  const sellFloor = { side: 'sell' as const, floorPrice: '8,000' }
+  assert.equal(reviewQuote({ ...sellFloor, quote: '8000' }).withinLimit, true)
+  assert.equal(reviewQuote({ ...sellFloor, quote: '7,999.99' }).reason, 'below_floor')
+  assert.equal(reviewQuote({ ...sellFloor, quote: '８，０００' }).status, 'within_limit')
+  assert.equal(reviewQuote({ ...sellFloor, quote: '1万' }).status, 'within_limit')
+})
+
+test('does not infer a limit when the user did not set one', () => {
+  assert.deepEqual(reviewQuote({ side: 'buy', quote: '5000' }), {
+    status: 'no_limit',
+    reason: 'no_limit',
+    withinLimit: false,
+    manualReview: false,
+    canSend: true,
+  })
+  assert.equal(reviewQuote({ side: 'sell', quote: '5000', floorPrice: '   ' }).status, 'no_limit')
+  // A limit for the opposite side is not applied.
+  assert.equal(reviewQuote({ side: 'buy', quote: '5000', floorPrice: '9000' }).status, 'no_limit')
+  assert.equal(reviewQuote({ side: 'sell', quote: '5000', maxPrice: '4000' }).status, 'no_limit')
+})
+
+test('asks for manual review when side, quote, or configured limit is uncertain', () => {
+  assert.deepEqual(reviewQuote({ side: 'unknown', quote: '1000', maxPrice: '2000' }), {
+    status: 'manual_review',
+    reason: 'side_unknown',
+    withinLimit: false,
+    manualReview: true,
+    canSend: false,
+  })
+  assert.equal(reviewQuote({ side: 'buy', quote: '1000左右', maxPrice: '2000' }).reason, 'quote_invalid')
+  assert.equal(reviewQuote({ side: 'buy', quote: '1000', maxPrice: '两千' }).reason, 'limit_invalid')
+  assert.equal(reviewQuote({ side: 'sell', quote: '面议', floorPrice: '8000' }).manualReview, true)
+})
+
+test('side detection only trusts explicit first-person statements', () => {
+  assert.equal(detectTradeSide('我是买家，最高1.2万'), 'buy')
+  assert.equal(detectTradeSide('我是买入，预算1万'), 'buy')
+  assert.equal(detectTradeSide('我是个人卖家，保底8000'), 'sell')
+  assert.equal(detectTradeSide('我是卖出'), 'sell')
+  assert.equal(detectTradeSide('我这边是卖方，保底8000'), 'sell')
+  assert.equal(detectTradeSide('对方是买家，我是卖家'), 'sell')
+  assert.equal(detectTradeSide('对方说他是买家'), 'unknown')
+  assert.equal(detectTradeSide('我是买家还是卖家？'), 'unknown')
+  assert.equal(detectTradeSide('我可以买也可以卖'), 'unknown')
+  assert.equal(detectTradeSide('帮我看看这个报价'), 'unknown')
+})
+
+test('model-facing context never exposes private limit amounts', () => {
+  const floor = '8888.88'
+  const review = reviewQuote({ side: 'sell', quote: '9000', floorPrice: floor })
+  const context = toModelQuoteContext(review)
+  assert.deepEqual(context, { status: 'within_limit', reason: 'within_limit' })
+  const serialized = JSON.stringify(context) + JSON.stringify(review)
+  assert.equal(serialized.includes('8888'), false)
+  assert.equal(serialized.includes('9000'), false)
+})

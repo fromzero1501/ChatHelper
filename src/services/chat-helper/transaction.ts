@@ -1,0 +1,152 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+/** 1 yuan = 10^AMOUNT_SCALE fixed-point units. */
+export const AMOUNT_SCALE = 6
+
+export type TradeSide = 'buy' | 'sell' | 'unknown'
+
+export type AmountParseError = 'empty' | 'invalid' | 'negative' | 'too_precise'
+
+export interface ParsedAmount {
+  /** Exact yuan amount in 10^-6 units. Never use floating point for comparisons. */
+  units: bigint
+  /** Canonical decimal text with trailing zeros removed, e.g. "12000" or "12000.5". */
+  normalized: string
+}
+
+export type AmountParseResult =
+  | { ok: true; amount: ParsedAmount }
+  | { ok: false; reason: AmountParseError }
+
+export type QuoteReviewStatus = 'within_limit' | 'violates_limit' | 'no_limit' | 'manual_review'
+
+export type QuoteReviewReason =
+  | 'within_limit'
+  | 'above_max'
+  | 'below_floor'
+  | 'no_limit'
+  | 'side_unknown'
+  | 'quote_invalid'
+  | 'limit_invalid'
+
+export interface QuoteReview {
+  status: QuoteReviewStatus
+  reason: QuoteReviewReason
+  /** True only when the quote is proven to satisfy an explicitly configured limit. */
+  withinLimit: boolean
+  /** True when a person must verify the quote before relying on this result. */
+  manualReview: boolean
+  /** False when sending the quote would violate a known private limit or needs manual review. */
+  canSend: boolean
+}
+
+export interface QuoteReviewInput {
+  /** Explicit side; never infer from counterparty text. */
+  side: TradeSide
+  /** Quoted price in yuan, e.g. "1.2万", "12,000", "１２０００". */
+  quote: string | number
+  /** Buyer's private ceiling; ignored unless side is 'buy'. Never send to the model. */
+  maxPrice?: string | number
+  /** Seller's private floor; ignored unless side is 'sell'. Never send to the model. */
+  floorPrice?: string | number
+}
+
+const SCALE_UNITS = 10n ** BigInt(AMOUNT_SCALE)
+
+function formatUnits(units: bigint): string {
+  const whole = units / SCALE_UNITS
+  const fraction = (units % SCALE_UNITS).toString().padStart(AMOUNT_SCALE, '0').replace(/0+$/, '')
+  return fraction ? `${whole}.${fraction}` : whole.toString()
+}
+
+/**
+ * Parses a yuan amount into exact decimal fixed-point units.
+ * Accepts full-width digits/punctuation (NFKC), thousands commas, a Chinese 万 multiplier,
+ * and optional currency markers/units (¥, 元, 块, 圆, 人民币, 整).
+ */
+export function parseAmount(raw: string | number): AmountParseResult {
+  if (typeof raw === 'number') {
+    if (!Number.isFinite(raw)) return { ok: false, reason: 'invalid' }
+    raw = String(raw)
+  }
+  const text = raw.normalize('NFKC').trim().replace(/\s+/g, '')
+  if (!text) return { ok: false, reason: 'empty' }
+  if (/^[-−]/.test(text)) return { ok: false, reason: 'negative' }
+  const body = text
+    .replace(/^(?:[¥￥]|人民币)/, '')
+    .replace(/(?:元整|块钱|元|块|圆|整)$/, '')
+  const match = /^((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)(万)?$/.exec(body)
+  if (!match) return { ok: false, reason: 'invalid' }
+  const mantissa = match[1]
+  const isWan = Boolean(match[2])
+  const [integerPartRaw, fractionRaw = ''] = mantissa.split('.')
+  const digits = integerPartRaw.replace(/,/g, '') + fractionRaw
+  const factor = isWan ? 10000n : 1n
+  const scaled = BigInt(digits) * factor
+  const shift = AMOUNT_SCALE - fractionRaw.length
+  let units: bigint
+  if (shift >= 0) {
+    units = scaled * 10n ** BigInt(shift)
+  } else {
+    const divisor = 10n ** BigInt(-shift)
+    if (scaled % divisor !== 0n) return { ok: false, reason: 'too_precise' }
+    units = scaled / divisor
+  }
+  return { ok: true, amount: { units, normalized: formatUnits(units) } }
+}
+
+/**
+ * Detects the first-person side from an explicit statement only.
+ * Questions about the side, hedged statements, and mentions of the counterparty yield unknown.
+ */
+export function detectTradeSide(text: string): TradeSide {
+  const normalized = text.normalize('NFKC')
+  if (/还是|买不买|卖不卖|买或卖|卖或买|不确定|不知道|没定|待定|拿不准/.test(normalized)) return 'unknown'
+  const buy = /(?:我|本人|我们)(?:这边|这方|方)?(?:是|作为|属于|当|做)?(?:一个|一名|个人)?(?:买家|买方|买受人|购买方|采购方|收货方|收货人|买入方|买入)|(?:我|本人|我们)(?:这边|这方)?(?:要|想|打算|准备|负责|来)?(?:买|购买|采购|收购|买入)/.test(
+    normalized
+  )
+  const sell = /(?:我|本人|我们)(?:这边|这方|方)?(?:是|作为|属于|当|做)?(?:一个|一名|个人)?(?:卖家|卖方|出卖方|出售方|供货方|发货方|发货人|卖出方|卖出|商家)|(?:我|本人|我们)(?:这边|这方)?(?:要|想|打算|准备|负责|来)?(?:卖|出售|转让|出手|供货|卖出)/.test(
+    normalized
+  )
+  if (buy && sell) return 'unknown'
+  return buy ? 'buy' : sell ? 'sell' : 'unknown'
+}
+
+function isUnset(value: string | number | undefined | null): boolean {
+  return value === undefined || value === null || (typeof value === 'string' && value.trim() === '')
+}
+
+function manual(reason: QuoteReviewReason): QuoteReview {
+  return { status: 'manual_review', reason, withinLimit: false, manualReview: true, canSend: false }
+}
+
+/**
+ * Reviews a quoted price against the private limit for the explicit side.
+ * A missing limit yields no_limit (no inferred limit). Any uncertainty yields manual_review.
+ */
+export function reviewQuote(input: QuoteReviewInput): QuoteReview {
+  if (input.side !== 'buy' && input.side !== 'sell') return manual('side_unknown')
+  const quote = parseAmount(input.quote)
+  if (!quote.ok) return manual('quote_invalid')
+  const limitRaw = input.side === 'buy' ? input.maxPrice : input.floorPrice
+  if (isUnset(limitRaw)) return { status: 'no_limit', reason: 'no_limit', withinLimit: false, manualReview: false, canSend: true }
+  const limit = parseAmount(limitRaw as string | number)
+  if (!limit.ok) return manual('limit_invalid')
+  if (input.side === 'buy') {
+    if (quote.amount.units > limit.amount.units) {
+      return { status: 'violates_limit', reason: 'above_max', withinLimit: false, manualReview: false, canSend: false }
+    }
+    return { status: 'within_limit', reason: 'within_limit', withinLimit: true, manualReview: false, canSend: true }
+  }
+  if (quote.amount.units < limit.amount.units) {
+    return { status: 'violates_limit', reason: 'below_floor', withinLimit: false, manualReview: false, canSend: false }
+  }
+  return { status: 'within_limit', reason: 'within_limit', withinLimit: true, manualReview: false, canSend: true }
+}
+
+/**
+ * Model-safe projection: status and reason codes only. Never includes private limit amounts.
+ */
+export function toModelQuoteContext(review: QuoteReview): { status: QuoteReviewStatus; reason: QuoteReviewReason } {
+  return { status: review.status, reason: review.reason }
+}

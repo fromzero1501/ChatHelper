@@ -1,0 +1,106 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { selectHistory } from './history.ts'
+import {
+  MAX_PASTED_CHARS,
+  MAX_PASTED_LINES,
+  PastedConversationError,
+  parsePastedConversation,
+} from './pasted-conversation.ts'
+
+function captureError(run: () => unknown): PastedConversationError {
+  try {
+    run()
+  } catch (error) {
+    assert.ok(error instanceof PastedConversationError)
+    return error
+  }
+  assert.fail('expected PastedConversationError')
+}
+
+test('parses prefixed lines and keeps text after the colon intact', () => {
+  const result = parsePastedConversation('我： 你好：明天见 \n对方：收到，没问题', 's-1')
+  assert.deepEqual(result, {
+    sessionId: 's-1',
+    meId: 'self',
+    otherId: 'peer',
+    messages: [
+      { sessionId: 's-1', messageId: 1, senderId: 'self', speaker: '我', timestamp: 1, content: ' 你好：明天见 ' },
+      { sessionId: 's-1', messageId: 2, senderId: 'peer', speaker: '对方', timestamp: 2, content: '收到，没问题' },
+    ],
+  })
+})
+
+test('skips blank lines but keeps original line numbers', () => {
+  const result = parsePastedConversation('我：第一句\r\n\r\n  \r\n对方：第二句\r\n我：第三句\r\n', 's-2')
+  assert.deepEqual(
+    result.messages.map((message) => ({
+      messageId: message.messageId,
+      timestamp: message.timestamp,
+      content: message.content,
+    })),
+    [
+      { messageId: 1, timestamp: 1, content: '第一句' },
+      { messageId: 4, timestamp: 2, content: '第二句' },
+      { messageId: 5, timestamp: 3, content: '第三句' },
+    ]
+  )
+})
+
+test('rejects malformed and empty lines by line number without exposing their text', () => {
+  const secret = '私密内容-DO-NOT-ECHO'
+  const error = captureError(() =>
+    parsePastedConversation(`我：正常\n${secret}\n对方:半角冒号\n  我：缩进\n我：\n对方：正常结尾`, 's-3')
+  )
+  assert.equal(error.kind, 'invalid_lines')
+  assert.deepEqual(error.lineNumbers, [2, 3, 4, 5])
+  for (const fragment of ['私密内容', 'DO-NOT-ECHO', '半角冒号', '缩进']) {
+    assert.equal(error.message.includes(fragment), false)
+  }
+  assert.match(error.message, /2, 3, 4, 5/)
+})
+
+test('rejects missing session id and reports size limits', () => {
+  const blank = captureError(() => parsePastedConversation('我：a', '   '))
+  assert.equal(blank.kind, 'invalid_session')
+  assert.deepEqual(blank.lineNumbers, [])
+
+  const longText = `我：${'a'.repeat(MAX_PASTED_CHARS - 2)}`
+  assert.equal(longText.length, MAX_PASTED_CHARS)
+  assert.equal(parsePastedConversation(longText, 's').messages[0].content.length, MAX_PASTED_CHARS - 2)
+  assert.equal(captureError(() => parsePastedConversation(`${longText}a`, 's')).kind, 'too_long')
+
+  const atLineLimit = Array.from({ length: MAX_PASTED_LINES }, (_, index) => `我：${index}`).join('\n')
+  assert.equal(parsePastedConversation(atLineLimit, 's').messages.length, MAX_PASTED_LINES)
+  assert.equal(captureError(() => parsePastedConversation(`${atLineLimit}\n我：end`, 's')).kind, 'too_many_lines')
+})
+
+test('feeds history selection with generic identities in input order', () => {
+  const input = parsePastedConversation('对方：先问一句\n我：先看清单\n\n对方：再核对配件', 's-4')
+  const selection = selectHistory(input)
+  assert.deepEqual(
+    selection.messages.map(({ messageId, senderId, speaker, role, content }) => ({
+      messageId,
+      senderId,
+      speaker,
+      role,
+      content,
+    })),
+    [
+      { messageId: 1, senderId: 'peer', speaker: '对方', role: 'other', content: '先问一句' },
+      { messageId: 2, senderId: 'self', speaker: '我', role: 'me', content: '先看清单' },
+      { messageId: 4, senderId: 'peer', speaker: '对方', role: 'other', content: '再核对配件' },
+    ]
+  )
+})
+
+test('returns an empty message list for empty or blank input', () => {
+  assert.deepEqual(parsePastedConversation('', 's-5'), {
+    sessionId: 's-5',
+    meId: 'self',
+    otherId: 'peer',
+    messages: [],
+  })
+  assert.deepEqual(parsePastedConversation('\n  \n', 's-5').messages, [])
+})
