@@ -1,0 +1,246 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+import { selectHistory, type HistoryMessage, type HistorySelection } from './history.ts'
+import type { DataAdapter } from '../data/types.ts'
+import type { MessageAdapter, MessageRecord } from '../message/types.ts'
+
+type SessionRecord = NonNullable<Awaited<ReturnType<DataAdapter['getSession']>>>
+type MemberRecord = Awaited<ReturnType<DataAdapter['getMembers']>>[number]
+
+export interface HistoryMemberChoice {
+  /** Stable member platform id; pass back unchanged as meId or otherId. */
+  id: string
+  /** Session-local member row id, useful for telling same-named members apart in the picker. */
+  memberId: number
+  name: string
+  messageCount: number
+}
+
+export interface SessionHistoryPreviewRequest {
+  sessionId: string
+  meId?: string | null
+  otherId?: string | null
+  keywords?: readonly string[]
+  recentLimit?: number
+  relatedLimit?: number
+}
+
+export type HistoryIdentitySide = 'me' | 'other'
+
+export type SessionHistoryPreviewResult =
+  | {
+      status: 'ready'
+      sessionId: string
+      meId: string
+      otherId: string
+      selection: HistorySelection
+    }
+  | {
+      status: 'needs_selection'
+      sessionId: string
+      missing: readonly HistoryIdentitySide[]
+      candidates: readonly HistoryMemberChoice[]
+    }
+  | {
+      status: 'session_not_found'
+      sessionId: string
+    }
+
+/**
+ * Reads through the existing app data and message services instead of defining
+ * another query contract. Only getSession/getMembers and the two message reads
+ * used for a preview are required.
+ */
+export interface HistoryPreviewServices {
+  readonly data: Pick<DataAdapter, 'getSession' | 'getMembers'>
+  readonly messages: Pick<MessageAdapter, 'getAllRecentMessages' | 'searchMessages'>
+}
+
+const DEFAULT_LIMIT = 20
+// Raw service rows can include system messages, non-text rows, or other members
+// that selectHistory drops; overfetch so the filtered preview can still fill the
+// requested window.
+const FETCH_FACTOR = 4
+
+function normalizeText(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : ''
+}
+
+function normalizeLimit(value: number | undefined, name: string): number {
+  if (value === undefined) return DEFAULT_LIMIT
+  if (!Number.isInteger(value) || value < 0) throw new RangeError(`${name} must be a non-negative integer`)
+  return value
+}
+
+function memberStableId(member: MemberRecord): string {
+  return normalizeText(member.platformId)
+}
+
+function memberName(member: MemberRecord): string {
+  return (
+    normalizeText(member.groupNickname) ||
+    normalizeText(member.accountName) ||
+    memberStableId(member) ||
+    `member:${member.id}`
+  )
+}
+
+function choicesFrom(members: readonly MemberRecord[]): HistoryMemberChoice[] {
+  const choices: HistoryMemberChoice[] = []
+  for (const member of members) {
+    const id = memberStableId(member)
+    if (!id) continue
+    choices.push({ id, memberId: member.id, name: memberName(member), messageCount: member.messageCount })
+  }
+  return choices
+}
+
+function uniqueMemberFor(members: readonly MemberRecord[], id: string): MemberRecord | undefined {
+  if (!id) return undefined
+  const matches = members.filter((member) => memberStableId(member) === id)
+  return matches.length === 1 ? matches[0] : undefined
+}
+
+function resolveIdentity(
+  session: SessionRecord,
+  members: readonly MemberRecord[],
+  request: SessionHistoryPreviewRequest
+): { meId: string; otherId: string; missing: HistoryIdentitySide[] } {
+  const requestedMe = normalizeText(request.meId)
+  const requestedOther = normalizeText(request.otherId)
+  if (requestedMe && requestedOther && requestedMe === requestedOther) {
+    throw new Error('meId and otherId must differ')
+  }
+
+  let meId = ''
+  if (requestedMe) {
+    if (uniqueMemberFor(members, requestedMe)) meId = requestedMe
+  } else {
+    const ownerId = normalizeText(session.ownerId)
+    if (session.ownerStatus === 'resolved' && !session.ownerExcluded && uniqueMemberFor(members, ownerId)) {
+      meId = ownerId
+    }
+  }
+
+  let otherId = ''
+  if (requestedOther) {
+    if (uniqueMemberFor(members, requestedOther)) otherId = requestedOther
+  } else if (String(session.type) === 'private' && meId) {
+    const others = members.filter((member) => {
+      const id = memberStableId(member)
+      return id && id !== meId
+    })
+    if (others.length === 1) otherId = memberStableId(others[0])
+  }
+
+  if (meId && otherId && meId === otherId) throw new Error('meId and otherId must differ')
+
+  const missing: HistoryIdentitySide[] = []
+  if (!meId) missing.push('me')
+  if (!otherId) missing.push('other')
+  return { meId, otherId, missing }
+}
+
+function sameMessageRow(left: MessageRecord, right: MessageRecord): boolean {
+  return (
+    left.id === right.id &&
+    left.senderId === right.senderId &&
+    left.senderPlatformId === right.senderPlatformId &&
+    left.senderName === right.senderName &&
+    left.timestamp === right.timestamp &&
+    left.content === right.content
+  )
+}
+
+function mergeRows(...groups: readonly (readonly MessageRecord[])[]): MessageRecord[] {
+  const result: MessageRecord[] = []
+  const firstById = new Map<number, MessageRecord>()
+  for (const group of groups) {
+    for (const row of group) {
+      const first = firstById.get(row.id)
+      if (first && sameMessageRow(first, row)) continue
+      if (!first) firstById.set(row.id, row)
+      result.push(row)
+    }
+  }
+  return result
+}
+
+function toHistoryMessages(sessionId: string, rows: readonly MessageRecord[]): HistoryMessage[] {
+  return rows.map((row) => ({
+    sessionId,
+    messageId: row.id,
+    senderId: row.senderPlatformId,
+    speaker: row.senderName,
+    timestamp: row.timestamp,
+    content: row.content,
+  }))
+}
+
+function requestKeywords(keywords: readonly string[] | undefined): string[] {
+  return (keywords ?? []).map((keyword) => normalizeText(keyword)).filter(Boolean)
+}
+
+/**
+ * Load a per-session history preview through the existing data/message services
+ * and select it with selectHistory. Identity is never guessed from display names:
+ * meId comes from an explicit choice or a resolved session owner, and otherId
+ * comes from an explicit choice or a private chat's single remaining member.
+ * When a side cannot be proven, the result asks the caller to make the user pick
+ * from candidates and no message rows are read. This function does not call any
+ * model or send anything anywhere.
+ */
+export async function loadSessionHistoryPreview(
+  request: SessionHistoryPreviewRequest,
+  services: HistoryPreviewServices
+): Promise<SessionHistoryPreviewResult> {
+  const sessionId = normalizeText(request?.sessionId)
+  if (!sessionId) throw new Error('sessionId is required')
+  const recentLimit = normalizeLimit(request.recentLimit, 'recentLimit')
+  const relatedLimit = normalizeLimit(request.relatedLimit, 'relatedLimit')
+
+  const session = await services.data.getSession(sessionId)
+  if (!session) return { status: 'session_not_found', sessionId }
+
+  const members = await services.data.getMembers(sessionId)
+  const identity = resolveIdentity(session, members, request)
+  if (identity.missing.length > 0) {
+    return {
+      status: 'needs_selection',
+      sessionId,
+      missing: identity.missing,
+      candidates: choicesFrom(members),
+    }
+  }
+
+  const keywords = requestKeywords(request.keywords)
+  const recentRows =
+    recentLimit > 0
+      ? (await services.messages.getAllRecentMessages(sessionId, undefined, recentLimit * FETCH_FACTOR)).messages
+      : []
+  const relatedRows =
+    relatedLimit > 0 && keywords.length > 0
+      ? (
+          await services.messages.searchMessages(sessionId, keywords, undefined, relatedLimit * FETCH_FACTOR, 0)
+        ).messages
+      : []
+
+  const messages = toHistoryMessages(sessionId, mergeRows(recentRows, relatedRows))
+  const selection = selectHistory({
+    sessionId,
+    meId: identity.meId,
+    otherId: identity.otherId,
+    messages,
+    recentLimit,
+    relatedLimit,
+    keywords,
+  })
+
+  return {
+    status: 'ready',
+    sessionId,
+    meId: identity.meId,
+    otherId: identity.otherId,
+    selection,
+  }
+}

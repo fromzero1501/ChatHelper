@@ -1,0 +1,326 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import type { AnalysisSession } from '@/types/base'
+import type { MemberWithStats } from '@/types/analysis'
+import type { MessageAdapter, MessageRecord } from '../message/types.ts'
+import {
+  loadSessionHistoryPreview,
+  type HistoryIdentitySide,
+  type HistoryPreviewServices,
+} from './history-source.ts'
+
+const SESSION_ID = 'session-a'
+
+function session(overrides: Partial<AnalysisSession> = {}): AnalysisSession {
+  return {
+    id: SESSION_ID,
+    name: '测试会话',
+    platform: 'wechat' as AnalysisSession['platform'],
+    type: 'private' as AnalysisSession['type'],
+    importedAt: 1,
+    messageCount: 2,
+    memberCount: 2,
+    dbPath: '',
+    groupId: null,
+    groupAvatar: null,
+    ownerId: 'owner-p',
+    ownerName: '我',
+    ownerStatus: 'resolved',
+    ownerExcluded: false,
+    memberAvatar: null,
+    lastMessageTs: 2,
+    summaryCount: 0,
+    aiConversationCount: 0,
+    ...overrides,
+  }
+}
+
+function member(id: number, platformId: string, name: string, messageCount = 2): MemberWithStats {
+  return {
+    id,
+    platformId,
+    accountName: name,
+    groupNickname: null,
+    aliases: [],
+    messageCount,
+    lastMessageTs: 100,
+    avatar: null,
+  }
+}
+
+function message(
+  id: number,
+  senderId: number,
+  senderPlatformId: string,
+  senderName: string,
+  timestamp: number,
+  content: string
+): MessageRecord {
+  return {
+    id,
+    senderId,
+    senderName,
+    senderPlatformId,
+    senderAliases: [],
+    senderAvatar: null,
+    content,
+    timestamp,
+    type: 0,
+    replyToMessageId: null,
+    replyToContent: null,
+    replyToSenderName: null,
+  }
+}
+
+function stubServices(options: {
+  session: AnalysisSession | null
+  members?: MemberWithStats[]
+  recent?: MessageRecord[]
+  search?: MessageRecord[]
+  failMessageReads?: boolean
+}) {
+  const calls = {
+    getSession: [] as string[],
+    getMembers: [] as string[],
+    recent: [] as unknown[][],
+    search: [] as unknown[][],
+  }
+  const guardMessageReads = () => {
+    if (options.failMessageReads) throw new Error('message read must not run before identity is ready')
+  }
+  const services: HistoryPreviewServices = {
+    data: {
+      async getSession(sessionId: string) {
+        calls.getSession.push(sessionId)
+        return options.session
+      },
+      async getMembers(sessionId: string) {
+        calls.getMembers.push(sessionId)
+        return options.members ?? []
+      },
+    },
+    messages: {
+      async getAllRecentMessages(...args: Parameters<MessageAdapter['getAllRecentMessages']>) {
+        guardMessageReads()
+        calls.recent.push(args)
+        const messages = options.recent ?? []
+        return { messages, total: messages.length }
+      },
+      async searchMessages(...args: Parameters<MessageAdapter['searchMessages']>) {
+        guardMessageReads()
+        calls.search.push(args)
+        const messages = options.search ?? []
+        return { messages, total: messages.length }
+      },
+    },
+  }
+  return { services, calls }
+}
+
+test('loads a private chat preview through the real service contract and reuses history selection', async () => {
+  const members = [
+    member(1, 'owner-p', '阿明'),
+    member(2, 'other-p', '阿明'),
+  ]
+  const overlap = message(12, 1, 'owner-p', '阿明', 300, '可以按流程退款')
+  const recent = [
+    message(7, 2, '   ', '阿明', 80, '缺少平台标识'),
+    message(11, 2, 'other-p', '阿明', 200, '想退钱'),
+    overlap,
+  ]
+  const oldRelated = message(9, 2, 'other-p', '阿明', 50, '之前也退款过')
+  const { services, calls } = stubServices({
+    session: session(),
+    members,
+    recent,
+    search: [overlap, oldRelated],
+  })
+
+  const result = await loadSessionHistoryPreview(
+    { sessionId: SESSION_ID, keywords: [' 退款 '], recentLimit: 2, relatedLimit: 2 },
+    services
+  )
+
+  assert.equal(result.status, 'ready')
+  if (result.status !== 'ready') return
+  assert.equal(result.meId, 'owner-p')
+  assert.equal(result.otherId, 'other-p')
+  assert.deepEqual(result.selection.recent.map((row) => row.messageId), [11, 12])
+  assert.deepEqual(result.selection.related.map((row) => row.messageId), [9, 12])
+  assert.deepEqual(
+    result.selection.messages.map((row) => [row.messageId, row.role, row.content]),
+    [
+      [9, 'other', '之前也退款过'],
+      [11, 'other', '想退钱'],
+      [12, 'me', '可以按流程退款'],
+    ]
+  )
+  assert.deepEqual(result.selection.messages.find((row) => row.messageId === 12)?.matches, ['recent', 'related'])
+  assert.ok(!result.selection.messages.some((row) => row.messageId === 7))
+
+  assert.deepEqual(calls.getSession, [SESSION_ID])
+  assert.deepEqual(calls.getMembers, [SESSION_ID])
+  assert.equal(calls.recent.length, 1)
+  assert.equal(calls.recent[0][0], SESSION_ID)
+  assert.ok(Number(calls.recent[0][2]) >= 2)
+  assert.equal(calls.search.length, 1)
+  assert.equal(calls.search[0][0], SESSION_ID)
+  assert.deepEqual(calls.search[0][1], ['退款'])
+  assert.ok(Number(calls.search[0][3]) >= 2)
+})
+
+test('requires an explicit counterpart in group chats and accepts the stable choice from candidates', async () => {
+  const members = [member(1, 'owner-p', '同名'), member(2, 'other-a', '同名'), member(3, 'other-b', '同名')]
+  const group = session({ type: 'group' as AnalysisSession['type'], memberCount: 3 })
+
+  const first = stubServices({ session: group, members, failMessageReads: true })
+  const pending = await loadSessionHistoryPreview({ sessionId: SESSION_ID }, first.services)
+  assert.deepEqual(pending, {
+    status: 'needs_selection',
+    sessionId: SESSION_ID,
+    missing: ['other'],
+    candidates: [
+      { id: 'owner-p', memberId: 1, name: '同名', messageCount: 2 },
+      { id: 'other-a', memberId: 2, name: '同名', messageCount: 2 },
+      { id: 'other-b', memberId: 3, name: '同名', messageCount: 2 },
+    ],
+  })
+  assert.equal(first.calls.recent.length, 0)
+  assert.equal(first.calls.search.length, 0)
+
+  const second = stubServices({
+    session: group,
+    members,
+    recent: [
+      message(1, 1, 'owner-p', '同名', 100, '我的消息'),
+      message(2, 2, 'other-a', '同名', 101, '甲的消息'),
+      message(3, 3, 'other-b', '同名', 102, '乙的消息'),
+    ],
+  })
+  const ready = await loadSessionHistoryPreview(
+    { sessionId: SESSION_ID, otherId: 'other-b', recentLimit: 10 },
+    second.services
+  )
+  assert.equal(ready.status, 'ready')
+  if (ready.status !== 'ready') return
+  assert.equal(ready.meId, 'owner-p')
+  assert.equal(ready.otherId, 'other-b')
+  assert.deepEqual(
+    ready.selection.messages.map((row) => [row.messageId, row.role]),
+    [
+      [1, 'me'],
+      [3, 'other'],
+    ]
+  )
+})
+
+test('leaves identity unresolved when session metadata cannot prove it', async () => {
+  const twoMembers = [member(1, 'owner-p', '我'), member(2, 'other-p', '对方')]
+  const threeMembers = [...twoMembers, member(3, 'other-b', '乙')]
+  const cases: Array<{
+    name: string
+    session: AnalysisSession
+    members: MemberWithStats[]
+    missing: HistoryIdentitySide[]
+  }> = [
+    {
+      name: 'missing owner',
+      session: session({ ownerId: null, ownerStatus: 'missing' }),
+      members: twoMembers,
+      missing: ['me', 'other'],
+    },
+    {
+      name: 'excluded owner',
+      session: session({ ownerExcluded: true }),
+      members: twoMembers,
+      missing: ['me', 'other'],
+    },
+    {
+      name: 'private chat with several other members',
+      session: session(),
+      members: threeMembers,
+      missing: ['other'],
+    },
+    {
+      name: 'duplicate platform id for the owner',
+      session: session(),
+      members: [member(1, 'owner-p', '我'), member(2, 'owner-p', '同名副本'), member(3, 'other-p', '对方')],
+      missing: ['me', 'other'],
+    },
+  ]
+
+  for (const item of cases) {
+    const { services, calls } = stubServices({
+      session: item.session,
+      members: item.members,
+      failMessageReads: true,
+    })
+    const result = await loadSessionHistoryPreview({ sessionId: SESSION_ID }, services)
+    assert.equal(result.status, 'needs_selection', item.name)
+    if (result.status !== 'needs_selection') continue
+    assert.deepEqual(result.missing, item.missing, item.name)
+    assert.ok(result.candidates.length > 0, item.name)
+    assert.equal(calls.recent.length, 0, item.name)
+    assert.equal(calls.search.length, 0, item.name)
+  }
+})
+
+test('rejects an unknown explicit identity and refuses identical me/other ids', async () => {
+  const members = [member(1, 'owner-p', '我'), member(2, 'other-p', '对方')]
+  const { services, calls } = stubServices({ session: session(), members, failMessageReads: true })
+
+  const unknown = await loadSessionHistoryPreview(
+    { sessionId: SESSION_ID, meId: 'owner-p', otherId: 'ghost' },
+    services
+  )
+  assert.equal(unknown.status, 'needs_selection')
+  if (unknown.status === 'needs_selection') {
+    assert.deepEqual(unknown.missing, ['other'])
+    assert.deepEqual(unknown.candidates.map((choice) => choice.id), ['owner-p', 'other-p'])
+  }
+  assert.equal(calls.recent.length, 0)
+
+  await assert.rejects(
+    () => loadSessionHistoryPreview({ sessionId: SESSION_ID, meId: 'owner-p', otherId: ' owner-p ' }, services),
+    /must differ/
+  )
+  await assert.rejects(() => loadSessionHistoryPreview({ sessionId: '   ' }, services), /sessionId is required/)
+})
+
+test('returns session_not_found without reading members or messages', async () => {
+  const { services, calls } = stubServices({ session: null, failMessageReads: true })
+  const result = await loadSessionHistoryPreview({ sessionId: SESSION_ID }, services)
+  assert.deepEqual(result, { status: 'session_not_found', sessionId: SESSION_ID })
+  assert.deepEqual(calls.getSession, [SESSION_ID])
+  assert.deepEqual(calls.getMembers, [])
+  assert.equal(calls.recent.length, 0)
+  assert.equal(calls.search.length, 0)
+})
+
+test('skips message reads when no window or keyword is requested', async () => {
+  const members = [member(1, 'owner-p', '我'), member(2, 'other-p', '对方')]
+
+  const blank = stubServices({ session: session(), members, failMessageReads: true })
+  const none = await loadSessionHistoryPreview(
+    { sessionId: SESSION_ID, keywords: ['   '], recentLimit: 0, relatedLimit: 5 },
+    blank.services
+  )
+  assert.equal(none.status, 'ready')
+  if (none.status === 'ready') assert.deepEqual(none.selection.messages, [])
+  assert.equal(blank.calls.recent.length, 0)
+  assert.equal(blank.calls.search.length, 0)
+
+  const recentCall = stubServices({
+    session: session(),
+    members,
+    recent: [message(1, 2, 'other-p', '对方', 10, '最近')],
+  })
+  const onlyRecent = await loadSessionHistoryPreview(
+    { sessionId: SESSION_ID, keywords: ['退款'], recentLimit: 5, relatedLimit: 0 },
+    recentCall.services
+  )
+  assert.equal(onlyRecent.status, 'ready')
+  assert.equal(recentCall.calls.recent.length, 1)
+  assert.equal(recentCall.calls.search.length, 0)
+})
