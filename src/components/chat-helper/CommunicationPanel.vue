@@ -129,6 +129,7 @@ export function createCommunicationPanelController(options: CommunicationPanelOp
 </script>
 
 <script setup lang="ts">
+import TradeCheck from './TradeCheck.vue'
 import { computed, onBeforeUnmount, reactive, watch } from 'vue'
 import { expertLabels, prepareBrief } from '@/services/chat-helper/brief'
 
@@ -240,6 +241,7 @@ defineExpose({ invalidateDraft: controller.invalidateDraft })
         这些限制只用于生成建议，不会出现在自动发送的内容里；本面板不会自动发送任何消息。
       </span>
     </label>
+      <TradeCheck v-if="state.mode === 'negotiation' || state.mode === 'auto'" />
 
     <div class="flex items-center gap-2">
       <button
