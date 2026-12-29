@@ -6,21 +6,56 @@ import { app } from 'electron'
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
-import { loadConfig, writeConfigField } from '@openchatlab/config'
+import { getConfigDir, loadConfig, writeConfigField } from '@openchatlab/config'
 import { getChatLabTempScopeDir } from '@openchatlab/node-runtime/temp-workspace'
 import { ensureMarkerFile } from '../utils/pathUtils'
+import {
+  CHATHELPER_DATA_DIR_ENV,
+  CHATHELPER_SYSTEM_DIR_NAME,
+  CHATLAB_TEMP_ROOT_ENV,
+  resolveChatHelperPaths,
+  type ChatHelperPaths,
+} from '../app/identity'
+import { canonicalizePath, pathsOverlap, validateChatHelperUserDataDir } from './chathelper-guard'
 
 let _systemDataDir: string | null = null
 let _userDataDir: string | null = null
 
+// Shared node-runtime helpers still recognize the historical marker name.
 const CHATLAB_MARKER_FILE = '.chatlab'
 
+export function getChatHelperPaths(): ChatHelperPaths {
+  let appData: string | undefined
+  let documents: string | undefined
+  try {
+    appData = app.getPath('appData')
+  } catch {
+    // Pure unit tests and unusual shells may not expose appData; identity defaults apply.
+  }
+  try {
+    documents = app.getPath('documents')
+  } catch {
+    // Fall back to the home-relative default.
+  }
+  return resolveChatHelperPaths({ env: process.env, home: os.homedir(), appData, documents, tempDir: os.tmpdir() })
+}
+
+function assertIsolatedConfigRoot(paths: ChatHelperPaths): void {
+  const actual = canonicalizePath(getConfigDir())
+  const expected = canonicalizePath(paths.configRoot)
+  if (!actual || !expected || actual !== expected) {
+    throw new Error(
+      `Refusing to touch ChatHelper config/data: config root ${getConfigDir()} is not the isolated root ${paths.configRoot}`
+    )
+  }
+}
+
 /**
- * 获取系统数据根目录（固定 ~/.chatlab/）
+ * 获取系统数据根目录（固定 ~/.chathelper/）
  */
 export function getSystemDataDir(): string {
   if (_systemDataDir) return _systemDataDir
-  _systemDataDir = path.join(os.homedir(), '.chatlab')
+  _systemDataDir = path.join(os.homedir(), CHATHELPER_SYSTEM_DIR_NAME)
   return _systemDataDir
 }
 
@@ -28,32 +63,47 @@ export function getSystemDataDir(): string {
  * 获取用户数据根目录（可配置）
  *
  * 解析优先级：
- * 1. CHATLAB_DATA_DIR 环境变量
- * 2. ~/.chatlab/config.toml [data] user_data_dir
+ * 1. CHATHELPER_DATA_DIR 环境变量
+ * 2. ~/.chathelper/config.toml [data] user_data_dir
  * 3. 平台默认路径（首次使用时写入 config.toml）
  */
 export function getUserDataDir(): string {
   if (_userDataDir) return _userDataDir
+  const paths = getChatHelperPaths()
+  assertIsolatedConfigRoot(paths)
 
-  const envDir = process.env.CHATLAB_DATA_DIR
+  const envDir = process.env[CHATHELPER_DATA_DIR_ENV]?.trim()
   if (envDir) {
-    _userDataDir = envDir
+    const check = validateChatHelperUserDataDir(envDir, paths)
+    if (!check.ok) {
+      throw new Error(`Refusing unsafe ${CHATHELPER_DATA_DIR_ENV}: ${check.reason ?? 'path cannot be confirmed safe'}`)
+    }
+    _userDataDir = path.resolve(envDir)
     return _userDataDir
   }
 
   const config = loadConfig()
   if (config.data.user_data_dir) {
-    _userDataDir = config.data.user_data_dir
+    const check = validateChatHelperUserDataDir(config.data.user_data_dir, paths)
+    if (!check.ok) {
+      throw new Error(`Refusing unsafe configured data directory: ${check.reason ?? 'path cannot be confirmed safe'}`)
+    }
+    _userDataDir = path.resolve(config.data.user_data_dir)
     return _userDataDir
   }
 
-  _userDataDir = getDefaultUserDataDir()
+  const defaultDir = getDefaultUserDataDir()
+  const check = validateChatHelperUserDataDir(defaultDir, paths)
+  if (!check.ok) {
+    throw new Error(`Refusing unsafe default data directory: ${check.reason ?? 'path cannot be confirmed safe'}`)
+  }
+  _userDataDir = defaultDir
   writeConfigField('data', 'user_data_dir', _userDataDir)
   return _userDataDir
 }
 
 export function getDefaultUserDataDir(): string {
-  return path.join(os.homedir(), '.chatlab', 'data')
+  return path.join(getSystemDataDir(), 'data')
 }
 
 // ==================== 旧版路径（迁移兼容） ====================
@@ -63,11 +113,16 @@ export function getDefaultUserDataDir(): string {
  * 仅供迁移检测使用，新代码请使用 getSystemDataDir/getUserDataDir
  */
 export function getElectronLegacyDataDir(): string {
+  const paths = getChatHelperPaths()
   try {
-    return path.join(app.getPath('userData'), 'data')
+    const candidate = path.join(app.getPath('userData'), 'data')
+    if (paths.originalChatLabRoots.some((root) => pathsOverlap(candidate, root))) {
+      return path.join(paths.electronUserDataDir, 'data')
+    }
+    return candidate
   } catch (error) {
     console.error('[Paths] Error getting userData path:', error)
-    return path.join(process.cwd(), 'userData', 'data')
+    return path.join(paths.electronUserDataDir, 'data')
   }
 }
 
@@ -105,7 +160,10 @@ export function getCacheDir(): string {
 }
 
 export function getTempDir(): string {
-  return getChatLabTempScopeDir('runtime')
+  // Always use the ChatHelper temp root, even if bootstrap failed to export it.
+  return getChatLabTempScopeDir('runtime', {
+    env: { ...process.env, [CHATLAB_TEMP_ROOT_ENV]: getChatHelperPaths().tempRoot },
+  })
 }
 
 export function getLogsDir(): string {

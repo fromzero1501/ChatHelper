@@ -1,4 +1,3 @@
-import { isNewerStableVersion } from '@openchatlab/core'
 import type { AnalyticsEventName } from '@openchatlab/shared-types'
 import type { PlatformAdapter, RemoteConfigResult, CheckUpdateResult } from './types'
 
@@ -34,14 +33,6 @@ export class ElectronPlatformAdapter implements PlatformAdapter {
   }
 
   async getUpdateInfo(currentVersion: string): Promise<CheckUpdateResult> {
-    const result = await this.fetchRemoteConfig('https://chatlab.fun/latest-version')
-    if (!result.success) return { currentVersion, hasUpdate: false, error: result.error || 'Version lookup failed' }
-    const version = (result.data as { version?: unknown } | null)?.version
-    const latestVersion = typeof version === 'string' ? version : undefined
-    return {
-      currentVersion,
-      latestVersion,
-      hasUpdate: !!latestVersion && isNewerStableVersion(latestVersion, currentVersion),
-    }
+    return { currentVersion, hasUpdate: false, error: 'ChatHelper development builds have no update feed.' }
   }
 }

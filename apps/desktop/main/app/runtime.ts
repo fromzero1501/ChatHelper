@@ -36,7 +36,15 @@ import { assertDesktopDataDirCompatible, getDesktopAppVersion } from '../runtime
 import { resolveDesktopNativeBinding } from '../runtime/native-sqlite'
 import { resolveModelDownloadProxyUrl } from '../network/proxy'
 import { setCustomDataDir } from '../paths/data-dir-switch'
-import { ensureAppDirs, getDefaultUserDataDir, getDownloadsDir, getUserDataDir } from '../paths/locations'
+import {
+  ensureAppDirs,
+  getChatHelperPaths,
+  getDefaultUserDataDir,
+  getDownloadsDir,
+  getUserDataDir,
+} from '../paths/locations'
+import { validatePendingCleanupSource } from '../paths/chathelper-guard'
+import { CHATHELPER_DATA_DIR_ENV } from '../app/identity'
 import { getImportingStatus } from '../api/routes/import'
 import { hasActiveWrites } from '../worker/workerClient'
 import { closeWorkerAsync, prepareWorkerSessionDelete } from '../worker/workerManager'
@@ -51,6 +59,14 @@ const syncLogger = {
   info: (msg: string) => apiLogger.info(msg),
   warn: (msg: string) => apiLogger.warn(msg),
   error: (msg: string, err?: unknown) => apiLogger.error(msg, err),
+}
+
+const reportedUnsafeCleanupIds = new Set<string>()
+
+function reportUnsafeCleanup(id: string, sourceDir: string, reason: string | undefined): void {
+  if (reportedUnsafeCleanupIds.has(id)) return
+  reportedUnsafeCleanupIds.add(id)
+  appLogger.warn('data-dir', 'Ignoring unsafe pending data directory cleanup', { id, sourceDir, reason })
 }
 
 // The task includes IPC-side preparation and cleanup around the worker call.
@@ -246,17 +262,36 @@ export async function createDesktopRuntime(pathProvider: PathProvider, flushPref
       },
       downloadsDir: getDownloadsDir(),
       defaultUserDataDir: getDefaultUserDataDir(),
-      canSetDataDir: !process.env.CHATLAB_DATA_DIR,
+      canSetDataDir: !process.env[CHATHELPER_DATA_DIR_ENV],
       setDataDir: (target, migrate) => {
         const result = setCustomDataDir(target, migrate)
         if (result.success && result.requiresRelaunch === false) ensureAppDirs()
         return result
       },
       isCustomDataDir: path.resolve(getUserDataDir()) !== path.resolve(getDefaultUserDataDir()),
-      getPendingDataDirCleanups: () => getPendingDataDirCleanups(pathProvider.getSystemDir()),
+      getPendingDataDirCleanups: () => {
+        const guardPaths = getChatHelperPaths()
+        const currentDir = pathProvider.getUserDataDir()
+        return getPendingDataDirCleanups(pathProvider.getSystemDir()).filter((entry) => {
+          const check = validatePendingCleanupSource(entry.sourceDir, guardPaths, currentDir)
+          if (!check.ok) reportUnsafeCleanup(entry.id, entry.sourceDir, check.reason)
+          return check.ok
+        })
+      },
       dismissPendingDataDirCleanupNotice: (cleanupId) =>
         dismissPendingDataDirCleanupNotice(pathProvider.getSystemDir(), cleanupId),
       deletePendingDataDirCleanup: (cleanupId) => {
+        const entry = getPendingDataDirCleanups(pathProvider.getSystemDir()).find((item) => item.id === cleanupId)
+        if (!entry) return { success: false, error: 'Pending data directory cleanup not found' }
+        const check = validatePendingCleanupSource(
+          entry.sourceDir,
+          getChatHelperPaths(),
+          pathProvider.getUserDataDir()
+        )
+        if (!check.ok) {
+          reportUnsafeCleanup(entry.id, entry.sourceDir, check.reason)
+          return { success: false, error: `Refusing to delete unsafe data directory: ${check.reason}` }
+        }
         return deletePendingDataDirCleanup(pathProvider.getSystemDir(), pathProvider.getUserDataDir(), cleanupId)
       },
       runAgentStream: createElectronRunAgentStream(llmConfigStore, semanticIndexService, {

@@ -136,12 +136,12 @@ test('launchApp 支持 startPort 并正确注入 TEST_MODE 环境', async () => 
   assert.equal(captured.spawnCmd, fakeElectronPath)
   assert.deepEqual(captured.spawnArgs, ['--remote-debugging-port=9901', captured.spawnArgs[1]])
   assert.equal(captured.spawnEnv.TEST_MODE, 'true')
-  assert.match(captured.spawnEnv.CHATLAB_E2E_USER_DATA_DIR, /chatlab-e2e-9901$/)
-  assert.equal(captured.spawnEnv.HOME, captured.spawnEnv.CHATLAB_E2E_USER_DATA_DIR)
-  assert.equal(captured.spawnEnv.USERPROFILE, captured.spawnEnv.CHATLAB_E2E_USER_DATA_DIR)
+  assert.match(captured.spawnEnv.HOME, /chatlab-e2e-9901$/)
+  assert.equal(captured.spawnEnv.CHATLAB_E2E_USER_DATA_DIR, path.join(captured.spawnEnv.HOME, 'electron'))
+  assert.equal(captured.spawnEnv.USERPROFILE, captured.spawnEnv.HOME)
   assert.equal(
-    captured.spawnEnv.CHATLAB_DATA_DIR,
-    path.join(captured.spawnEnv.CHATLAB_E2E_USER_DATA_DIR, '.chatlab', 'data')
+    captured.spawnEnv.CHATHELPER_DATA_DIR,
+    path.join(captured.spawnEnv.HOME, '.chathelper', 'data')
   )
 
   await app.close()
@@ -167,7 +167,7 @@ test('launchApp 允许注入额外环境变量覆盖', async () => {
     {
       startupWaitTime: 1,
       envOverrides: {
-        CHATLAB_DATA_DIR: 'C:\\temp\\chat-data',
+        CHATHELPER_DATA_DIR: 'C:\\temp\\chat-data',
         USERPROFILE: 'C:\\temp\\profile',
       },
     },
@@ -177,6 +177,7 @@ test('launchApp 允许注入额外环境变量覆盖', async () => {
         mkdirSync: () => {},
       },
       sleepFn: async () => {},
+      electronPath: '/tmp/fake-electron',
       findPortFn: async () => ({
         port: 9910,
         reservationServer: { close: () => {} },
@@ -188,7 +189,7 @@ test('launchApp 允许注入额外环境变量覆盖', async () => {
     }
   )
 
-  assert.equal(captured.spawnEnv.CHATLAB_DATA_DIR, 'C:\\temp\\chat-data')
+  assert.equal(captured.spawnEnv.CHATHELPER_DATA_DIR, 'C:\\temp\\chat-data')
   assert.equal(captured.spawnEnv.USERPROFILE, 'C:\\temp\\profile')
 
   await app.close()

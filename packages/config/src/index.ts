@@ -5,6 +5,7 @@
  */
 
 export { loadConfig, getConfigPath, getConfigDir, writeConfigField } from './loader'
+export { CHATLAB_CONFIG_ROOT_ENV, resolveConfigDir } from './root'
 export { setConfigField, ConfigSetError } from './set-config-field'
 export type { ConfigSetResult, ConfigSetErrorReason } from './set-config-field'
 export { configSchema, desktopConfigSchema, DEFAULT_API_PORT } from './schema'

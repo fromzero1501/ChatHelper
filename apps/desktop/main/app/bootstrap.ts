@@ -15,22 +15,19 @@ import {
   needsUnifiedDirMigration,
   migrateToUnifiedDirs,
   verifyDataPath,
-  needsLegacyMigration,
-  migrateFromLegacyDir,
 } from '../paths/legacy-migration'
 import { ensureAppDirs, getSystemDataDir, getAiDataDir, getTempDir } from '../paths/locations'
 import { getPathProvider } from '../paths/provider'
-import { assertDesktopDataDirCompatible, getDesktopAppVersion, getDesktopUpdateRequirement } from '../runtime/compat'
-import { recoverRequiredDesktopUpdate } from '../update/manager'
+import { assertDesktopDataDirCompatible, getDesktopAppVersion } from '../runtime/compat'
 
 export async function prepareDesktopRuntime(isTestMode: boolean): Promise<boolean> {
   logNativeParserStatus()
 
-  // Legacy migrations can delete Documents/ChatLab, so isolated E2E runs must skip them.
+  // ChatHelper never migrates or deletes Documents/ChatLab; only its own pending
+  // switch and Electron legacy layout are considered. E2E runs skip those too.
   if (!isTestMode) {
     applyPendingDataDirMigrationIfNeeded()
     preserveLegacyPendingDeleteDir()
-    migrateDataIfNeeded()
     migrateToUnifiedDirsIfNeeded()
   }
 
@@ -43,17 +40,10 @@ export async function prepareDesktopRuntime(isTestMode: boolean): Promise<boolea
     runtime = assertDesktopDataDirCompatible(getPathProvider(), getDesktopAppVersion(app.getVersion()))
   } catch (error) {
     console.error('[Main] Data directory compatibility check failed:', error)
-    const updateRequirement = getDesktopUpdateRequirement(error)
-    if (updateRequirement && !isTestMode) {
-      await app.whenReady()
-      await initLocale()
-      await recoverRequiredDesktopUpdate(updateRequirement)
-      return false
-    }
-
+    // Incompatible data must stop startup, never install a different product.
     dialog.showErrorBox(
-      'ChatLab Data Directory Incompatible',
-      `ChatLab cannot open this data directory with the current desktop version.\n\n${
+      'ChatHelper Data Directory Incompatible',
+      `ChatHelper cannot open this data directory with the current desktop version.\n\n${
         error instanceof Error ? error.message : String(error)
       }`
     )
@@ -102,20 +92,6 @@ function applyPendingDataDirMigrationIfNeeded(): void {
     console.log('[Main] Pending data directory migration completed')
   } else {
     console.error('[Main] Pending data directory migration failed:', result.error)
-  }
-}
-
-function migrateDataIfNeeded(): void {
-  if (needsLegacyMigration()) {
-    console.log('[Main] Legacy data migration needed, starting migration...')
-    const result = migrateFromLegacyDir()
-    if (result.success) {
-      console.log(`[Main] Migration completed. Migrated: ${result.migratedDirs.join(', ')}`)
-    } else {
-      console.error('[Main] Migration failed:', result.error)
-    }
-  } else {
-    console.log('[Main] No legacy data migration needed')
   }
 }
 

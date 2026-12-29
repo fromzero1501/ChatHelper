@@ -2,12 +2,12 @@
  * Legacy desktop directory migrations and recovery checks.
  */
 
-import { app } from 'electron'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
-import { loadConfig, writeConfigField } from '@openchatlab/config'
-import { arePathsOverlapping, copyDirMerge, copyDirRecursive, writeMigrationLog } from '../utils/pathUtils'
+import { getConfigDir, loadConfig, writeConfigField } from '@openchatlab/config'
+import { copyDirMerge, writeMigrationLog } from '../utils/pathUtils'
 import {
+  getChatHelperPaths,
   ensureDir,
   getDefaultUserDataDir,
   getElectronLegacyDataDir,
@@ -16,212 +16,42 @@ import {
   getUserDataDir,
   setCachedUserDataDir,
 } from './locations'
+import {
+  canonicalizePath,
+  containsSymlink,
+  isPathSameOrInside,
+  pathsOverlap,
+  validateChatHelperUserDataDir,
+} from './chathelper-guard'
 import { readStorageConfig } from './storage-config'
-
-let _legacyDataDir: string | null = null
-
-/**
- * 获取旧版数据目录（Documents/ChatLab）
- * 用于数据迁移检测
- */
-export function getLegacyDataDir(): string {
-  if (_legacyDataDir) return _legacyDataDir
-
-  try {
-    const docPath = app.getPath('documents')
-    _legacyDataDir = path.join(docPath, 'ChatLab')
-  } catch (error) {
-    console.error('[Paths] Error getting documents path:', error)
-    _legacyDataDir = path.join(process.cwd(), 'ChatLab')
-  }
-
-  return _legacyDataDir
-}
-
-// ==================== 数据迁移 ====================
-
-/**
- * 检查是否需要从 Documents/ChatLab 迁移数据
- */
-export function needsLegacyMigration(): boolean {
-  const legacyDir = getLegacyDataDir()
-
-  // 用户可以将 Documents/ChatLab 或其父子目录设为当前数据目录，此时它不是可安全删除的旧目录。
-  return fs.existsSync(legacyDir) && !arePathsOverlapping(legacyDir, getUserDataDir())
-}
-
-/**
- * 从指定源目录迁移数据到目标目录
- * 采用合并策略：只复制不存在的文件，不覆盖已存在的文件
- */
-function migrateDirectory(
-  srcDir: string,
-  destDir: string,
-  subDirs: string[]
-): { migratedDirs: string[]; skippedDirs: string[] } {
-  const migratedDirs: string[] = []
-  const skippedDirs: string[] = []
-
-  for (const subDir of subDirs) {
-    const srcSubPath = path.join(srcDir, subDir)
-    const destSubPath = path.join(destDir, subDir)
-
-    // 如果源子目录不存在或为空，跳过
-    if (!fs.existsSync(srcSubPath)) {
-      continue
-    }
-
-    const srcFiles = fs.readdirSync(srcSubPath).filter((f) => !f.startsWith('.'))
-    if (srcFiles.length === 0) {
-      continue
-    }
-
-    // 确保目标子目录存在
-    ensureDir(destSubPath)
-
-    // 获取目标目录中已存在的文件
-    const existingFiles = new Set(fs.readdirSync(destSubPath))
-
-    // 合并策略：只复制目标目录中不存在的文件
-    let copiedCount = 0
-    let skippedCount = 0
-
-    for (const file of srcFiles) {
-      const srcPath = path.join(srcSubPath, file)
-      const destPath = path.join(destSubPath, file)
-
-      // 如果目标文件已存在，跳过（不覆盖）
-      if (existingFiles.has(file)) {
-        console.log(`[Paths] Skipping ${subDir}/${file}: already exists in destination`)
-        skippedCount++
-        continue
-      }
-
-      const stat = fs.statSync(srcPath)
-      if (stat.isDirectory()) {
-        copyDirRecursive(srcPath, destPath, ensureDir)
-      } else {
-        fs.copyFileSync(srcPath, destPath)
-      }
-      copiedCount++
-    }
-
-    if (copiedCount > 0) {
-      migratedDirs.push(subDir)
-      console.log(`[Paths] Migrated ${subDir}: ${copiedCount} items copied, ${skippedCount} skipped`)
-    } else if (skippedCount > 0) {
-      skippedDirs.push(subDir)
-      console.log(`[Paths] ${subDir}: all ${skippedCount} items already exist in destination`)
-    }
-  }
-
-  return { migratedDirs, skippedDirs }
-}
-
-/**
- * 执行从 Documents/ChatLab 到新目录的数据迁移
- * 迁移整个目录的持久内容，采用合并策略：只复制不存在的文件，不覆盖已存在的文件。
- * 旧 temp 目录只包含可重建的临时数据，不复制到新的正式数据目录。
- * 只有在所有数据都成功迁移后才删除旧目录
- */
-export function migrateFromLegacyDir(): { success: boolean; migratedDirs: string[]; error?: string } {
-  const legacyDir = getLegacyDataDir()
-  const newDir = getUserDataDir()
-
-  try {
-    if (!fs.existsSync(legacyDir)) {
-      return { success: true, migratedDirs: [] }
-    }
-
-    // 迁移函数包含递归删除，必须在执行层再次阻止源目录与当前数据目录重叠。
-    if (arePathsOverlapping(legacyDir, newDir)) {
-      const message = `Legacy migration skipped because source overlaps the active data directory: ${legacyDir} -> ${newDir}`
-      console.warn(`[Paths] ${message}`)
-      writeMigrationLog(getLogsDir(), message, ensureDir)
-      return { success: true, migratedDirs: [] }
-    }
-
-    // 获取旧目录下的所有子目录和文件
-    const entries = fs.readdirSync(legacyDir, { withFileTypes: true })
-    const dirsToMigrate = entries
-      .filter((e) => e.isDirectory() && !e.name.startsWith('.') && e.name !== 'temp')
-      .map((e) => e.name)
-    const filesToMigrate = entries.filter((e) => e.isFile() && !e.name.startsWith('.')).map((e) => e.name)
-
-    const result = migrateDirectory(legacyDir, newDir, dirsToMigrate)
-
-    // 迁移根目录下的文件
-    ensureDir(newDir)
-    for (const file of filesToMigrate) {
-      const srcPath = path.join(legacyDir, file)
-      const destPath = path.join(newDir, file)
-      if (!fs.existsSync(destPath)) {
-        fs.copyFileSync(srcPath, destPath)
-      }
-    }
-
-    // 构建迁移摘要
-    const summary: string[] = []
-    summary.push(`Migration from ${legacyDir} to ${newDir}`)
-
-    // 迁移成功，删除旧目录
-    fs.rmSync(legacyDir, { recursive: true, force: true })
-    summary.push('Status: Success, legacy directory removed')
-
-    if (result.migratedDirs.length > 0) {
-      summary.push(`Migrated dirs: ${result.migratedDirs.join(', ')}`)
-    }
-    if (filesToMigrate.length > 0) {
-      summary.push(`Migrated files: ${filesToMigrate.length}`)
-    }
-
-    // 写入迁移日志
-    writeMigrationLog(getLogsDir(), summary.join(' | '), ensureDir)
-
-    return { success: true, migratedDirs: result.migratedDirs }
-  } catch (error) {
-    console.error('[Paths] Migration failed:', error)
-    const errorMsg = error instanceof Error ? error.message : String(error)
-    writeMigrationLog(getLogsDir(), `Migration failed: ${errorMsg}`, ensureDir)
-    return {
-      success: false,
-      migratedDirs: [],
-      error: errorMsg,
-    }
-  }
-}
-
-/**
- * 删除旧版数据目录（可选，供用户确认后调用）
- */
-export function removeLegacyDir(): boolean {
-  const legacyDir = getLegacyDataDir()
-
-  if (!fs.existsSync(legacyDir)) {
-    return true
-  }
-
-  const currentDir = getUserDataDir()
-  if (arePathsOverlapping(legacyDir, currentDir)) {
-    const message = `Legacy directory removal blocked because it overlaps the active data directory: ${legacyDir} -> ${currentDir}`
-    console.error(`[Paths] ${message}`)
-    writeMigrationLog(getLogsDir(), message, ensureDir)
-    return false
-  }
-
-  try {
-    fs.rmSync(legacyDir, { recursive: true, force: true })
-    console.log(`[Paths] Removed legacy directory: ${legacyDir}`)
-    return true
-  } catch (error) {
-    console.error('[Paths] Failed to remove legacy directory:', error)
-    return false
-  }
-}
 
 // ==================== Electron 旧目录结构 → 新目录结构迁移 ====================
 
 const SYSTEM_SUBDIRS = ['ai', 'settings', 'cache', 'logs', 'nlp']
+
+function isIsolatedConfigRoot(paths = getChatHelperPaths()): boolean {
+  const actual = canonicalizePath(getConfigDir())
+  const expected = canonicalizePath(paths.configRoot)
+  return Boolean(actual && expected && actual === expected)
+}
+
+/**
+ * Only ChatHelper's own Electron userData/data tree may be migrated. Storage
+ * custom paths outside it are left untouched; original ChatLab data is never
+ * read, migrated or deleted.
+ */
+function resolveSafeOldElectronDataDir(): string | null {
+  const paths = getChatHelperPaths()
+  const oldDataDir = resolveOldElectronDataDir()
+  const legacyRoot = path.join(paths.electronUserDataDir, 'data')
+  const canonicalOld = canonicalizePath(oldDataDir)
+  const canonicalLegacyRoot = canonicalizePath(legacyRoot)
+  if (!canonicalOld || !canonicalLegacyRoot || !isPathSameOrInside(canonicalOld, canonicalLegacyRoot)) return null
+  if (!fs.existsSync(oldDataDir)) return null
+  if (paths.originalChatLabRoots.some((root) => pathsOverlap(oldDataDir, root))) return null
+  if (pathsOverlap(oldDataDir, paths.systemRoot) || pathsOverlap(oldDataDir, paths.tempRoot)) return null
+  return path.resolve(oldDataDir)
+}
 
 /**
  * 检测是否需要从 Electron 旧目录结构迁移到新的双根目录结构
@@ -230,14 +60,15 @@ const SYSTEM_SUBDIRS = ['ai', 'settings', 'cache', 'logs', 'nlp']
  * - 旧 Electron 数据路径存在数据库文件
  * - 且当前 user_data_dir 没有指向旧 Electron 路径（即数据库还未被纳入）
  *
- * 注意：不能仅靠 user_data_dir 是否存在来判断，因为 CLI 可能先于
- * Electron 启动并写入了默认值 ~/.chatlab/data，导致迁移被跳过。
+ * 注意：不能仅靠 user_data_dir 是否存在来判断；默认数据目录已迁到 ~/.chathelper/data。
  */
 export function needsUnifiedDirMigration(): boolean {
+  if (!isIsolatedConfigRoot()) return false
   const config = loadConfig()
   if (config.data.electron_migration_done) return false
 
-  const oldDataDir = resolveOldElectronDataDir()
+  const oldDataDir = resolveSafeOldElectronDataDir()
+  if (!oldDataDir) return false
   const oldDbDir = path.join(oldDataDir, 'databases')
   if (!fs.existsSync(oldDbDir)) return false
 
@@ -246,6 +77,9 @@ export function needsUnifiedDirMigration(): boolean {
 
   const currentUserDataDir = config.data.user_data_dir || getDefaultUserDataDir()
   if (path.resolve(currentUserDataDir) === path.resolve(oldDataDir)) return false
+  if (config.data.user_data_dir && !validateChatHelperUserDataDir(config.data.user_data_dir, getChatHelperPaths()).ok) {
+    return false
+  }
 
   return true
 }
@@ -265,17 +99,30 @@ function resolveOldElectronDataDir(): string {
  * 执行从 Electron 旧目录结构到新双根目录结构的迁移
  *
  * 迁移步骤：
- * 1. 创建 ~/.chatlab/ 目录
+ * 1. 创建 ~/.chathelper/ 目录
  * 2. 如果当前 user_data_dir 下有数据库，合并到旧 Electron 路径
  * 3. 将旧数据路径写入 config.toml [data] user_data_dir
- * 4. 复制系统数据到 ~/.chatlab/（合并，不覆盖已有）
+ * 4. 复制系统数据到 ~/.chathelper/（合并，不覆盖已有）
  * 5. 验证复制成功
  * 6. 删除旧路径下的系统数据
  * 7. 留 MOVED.txt 说明文件
  */
 export function migrateToUnifiedDirs(): { success: boolean; error?: string } {
-  const oldDataDir = resolveOldElectronDataDir()
+  const paths = getChatHelperPaths()
+  if (!isIsolatedConfigRoot(paths)) {
+    return { success: false, error: 'Refusing unified migration: config root is not the ChatHelper isolated root' }
+  }
+  const oldDataDir = resolveSafeOldElectronDataDir()
+  if (!oldDataDir) {
+    return { success: false, error: 'Refusing unified migration: Electron data directory is not owned by ChatHelper' }
+  }
+  if (containsSymlink(oldDataDir)) {
+    return { success: false, error: 'Refusing unified migration: Electron data directory contains symbolic links' }
+  }
   const systemDir = getSystemDataDir()
+  if (canonicalizePath(systemDir) !== canonicalizePath(paths.systemRoot)) {
+    return { success: false, error: 'Refusing unified migration: system directory is not the ChatHelper root' }
+  }
 
   console.log(`[Migration] Starting unified dir migration: ${oldDataDir} → ${systemDir}`)
 
@@ -288,9 +135,20 @@ export function migrateToUnifiedDirs(): { success: boolean; error?: string } {
     const config = loadConfig()
     const prevUserDataDir = config.data.user_data_dir
     if (prevUserDataDir && path.resolve(prevUserDataDir) !== path.resolve(oldDataDir)) {
+      const prevCheck = validateChatHelperUserDataDir(prevUserDataDir, paths)
+      if (!prevCheck.ok) {
+        const message = `Refusing unified migration because configured data directory is unsafe: ${prevCheck.reason}`
+        writeMigrationLog(getLogsDir(), message, ensureDir)
+        return { success: false, error: message }
+      }
       const prevDbDir = path.join(prevUserDataDir, 'databases')
       const oldDbDir = path.join(oldDataDir, 'databases')
       if (fs.existsSync(prevDbDir)) {
+        if (containsSymlink(prevDbDir)) {
+          const message = 'Refusing unified migration because the configured databases directory contains symbolic links'
+          writeMigrationLog(getLogsDir(), message, ensureDir)
+          return { success: false, error: message }
+        }
         const dbFiles = fs.readdirSync(prevDbDir).filter((f) => f.endsWith('.db'))
         if (dbFiles.length > 0) {
           ensureDir(oldDbDir)
@@ -312,7 +170,7 @@ export function migrateToUnifiedDirs(): { success: boolean; error?: string } {
       console.log(`[Migration] Migrated storage.json custom path: ${storageConfig.dataDir}`)
     }
 
-    // Step 4: 复制系统数据（合并，不覆盖 ~/.chatlab/ 下已有的文件）
+    // Step 4: 复制系统数据（合并，不覆盖 ~/.chathelper/ 下已有的文件）
     const movedDirs: string[] = []
     const failedDirs: string[] = []
 
@@ -348,7 +206,7 @@ export function migrateToUnifiedDirs(): { success: boolean; error?: string } {
 
     // Step 6: 留说明文件
     const movedTxt = [
-      `ChatLab Data Migration - ${new Date().toISOString()}`,
+      `ChatHelper Data Migration - ${new Date().toISOString()}`,
       '',
       'System data has been moved to: ' + systemDir,
       'User data (databases) remains in this directory.',
@@ -387,6 +245,8 @@ export function migrateToUnifiedDirs(): { success: boolean; error?: string } {
  * This acts as a safety net in case migration was skipped or config was overwritten.
  */
 export function verifyDataPath(): void {
+  const paths = getChatHelperPaths()
+  if (!isIsolatedConfigRoot(paths)) return
   const currentDir = getUserDataDir()
   const currentDbDir = path.join(currentDir, 'databases')
   const hasCurrentDbs = fs.existsSync(currentDbDir) && fs.readdirSync(currentDbDir).some((f) => f.endsWith('.db'))
@@ -395,6 +255,13 @@ export function verifyDataPath(): void {
 
   const oldDir = getElectronLegacyDataDir()
   if (path.resolve(currentDir) === path.resolve(oldDir)) return
+
+  const legacyRoot = path.join(paths.electronUserDataDir, 'data')
+  const canonicalOld = canonicalizePath(oldDir)
+  const canonicalLegacyRoot = canonicalizePath(legacyRoot)
+  if (!canonicalOld || !canonicalLegacyRoot || !isPathSameOrInside(canonicalOld, canonicalLegacyRoot)) return
+  if (paths.originalChatLabRoots.some((root) => pathsOverlap(oldDir, root))) return
+  if (pathsOverlap(oldDir, paths.systemRoot) || pathsOverlap(oldDir, paths.tempRoot)) return
 
   const oldDbDir = path.join(oldDir, 'databases')
   if (!fs.existsSync(oldDbDir)) return

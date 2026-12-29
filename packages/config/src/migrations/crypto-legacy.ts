@@ -10,6 +10,7 @@ import * as os from 'os'
 import * as path from 'path'
 import { createDecipheriv, createHash } from 'crypto'
 import { execSync } from 'child_process'
+import { getConfigDir, isConfigRootOverrideActive } from '../root'
 
 const ENCRYPTED_PREFIX = 'enc:'
 const ALGORITHM = 'aes-256-gcm'
@@ -32,14 +33,36 @@ function readKeyFromFile(keyPath: string): string | null {
   return null
 }
 
-function getAllDeviceKeyPaths(): string[] {
-  const home = os.homedir()
+export interface DeviceKeyPathOptions {
+  env?: NodeJS.ProcessEnv
+  home?: string
+  platform?: NodeJS.Platform
+  configDir?: string
+}
+
+/**
+ * Resolve legacy device-key locations.
+ *
+ * When the isolated config root override is active (ChatHelper desktop), only
+ * the new root's device key is eligible: never read original ChatLab keys or
+ * derive machine-id/fallback keys from the shared machine.
+ */
+export function getDeviceKeyPaths(options: DeviceKeyPathOptions = {}): string[] {
+  const env = options.env ?? process.env
+  const platform = options.platform ?? process.platform
+
+  if (isConfigRootOverrideActive(env)) {
+    const configDir = options.configDir ?? getConfigDir()
+    return [path.join(configDir, DEVICE_KEY_FILE)]
+  }
+
+  const home = options.home ?? os.homedir()
   const paths = [path.join(home, '.chatlab', DEVICE_KEY_FILE)]
 
-  if (process.platform === 'darwin') {
+  if (platform === 'darwin') {
     paths.push(path.join(home, 'Library', 'Application Support', 'ChatLab', 'data', DEVICE_KEY_FILE))
-  } else if (process.platform === 'win32') {
-    const appData = process.env.APPDATA || path.join(home, 'AppData', 'Roaming')
+  } else if (platform === 'win32') {
+    const appData = env.APPDATA || path.join(home, 'AppData', 'Roaming')
     paths.push(path.join(appData, 'ChatLab', 'data', DEVICE_KEY_FILE))
   } else {
     paths.push(path.join(home, '.config', 'ChatLab', 'data', DEVICE_KEY_FILE))
@@ -51,7 +74,7 @@ function getAllDeviceKeyPaths(): string[] {
 function getAllDeviceKeys(): string[] {
   const keys: string[] = []
   const seen = new Set<string>()
-  for (const p of getAllDeviceKeyPaths()) {
+  for (const p of getDeviceKeyPaths()) {
     const k = readKeyFromFile(p)
     if (k && !seen.has(k)) {
       seen.add(k)
@@ -148,9 +171,11 @@ export function decryptApiKey(encrypted: string): string {
     if (result !== null) return result
   }
 
-  for (const legacyKey of deriveLegacyKeys()) {
-    const result = tryDecryptWithKey(encrypted, legacyKey)
-    if (result !== null) return result
+  if (!isConfigRootOverrideActive()) {
+    for (const legacyKey of deriveLegacyKeys()) {
+      const result = tryDecryptWithKey(encrypted, legacyKey)
+      if (result !== null) return result
+    }
   }
 
   return ''

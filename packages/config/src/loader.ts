@@ -3,19 +3,25 @@
  *
  * 优先级（从高到低）：
  * 1. CHATLAB_* 环境变量
- * 2. ~/.chatlab/config.toml（或 config.json）
+ * 2. 配置根目录的 config.toml（或 config.json）；默认 ~/.chatlab
  * 3. Zod schema 默认值
+ *
+ * 配置根目录在每次调用时解析：ChatHelper 桌面的启动引导会设置内部根目录，
+ * 不能把根目录固定为模块加载时的值，否则静态导入顺序会先读到原版目录。
  */
 
 import * as fs from 'fs'
-import * as os from 'os'
 import * as path from 'path'
 import { parse as parseToml } from 'smol-toml'
 import { configSchema, type ChatLabConfig } from './schema'
+import { getConfigDir } from './root'
 
-const CONFIG_DIR = path.join(os.homedir(), '.chatlab')
-const CONFIG_TOML = path.join(CONFIG_DIR, 'config.toml')
-const CONFIG_JSON = path.join(CONFIG_DIR, 'config.json')
+export { getConfigDir }
+
+function getConfigFilePaths(): { dir: string; toml: string; json: string } {
+  const dir = getConfigDir()
+  return { dir, toml: path.join(dir, 'config.toml'), json: path.join(dir, 'config.json') }
+}
 
 /**
  * 加载完整配置
@@ -32,37 +38,32 @@ export function loadConfig(overrides?: Partial<ChatLabConfig>): ChatLabConfig {
  * 获取配置文件路径（返回实际存在的路径或默认 TOML 路径）
  */
 export function getConfigPath(): string {
-  if (fs.existsSync(CONFIG_TOML)) return CONFIG_TOML
-  if (fs.existsSync(CONFIG_JSON)) return CONFIG_JSON
-  return CONFIG_TOML
-}
-
-/**
- * 获取配置目录路径
- */
-export function getConfigDir(): string {
-  return CONFIG_DIR
+  const { toml, json } = getConfigFilePaths()
+  if (fs.existsSync(toml)) return toml
+  if (fs.existsSync(json)) return json
+  return toml
 }
 
 /**
  * 从文件加载配置
  */
 function loadConfigFile(): Record<string, unknown> {
-  if (fs.existsSync(CONFIG_TOML)) {
+  const { toml, json } = getConfigFilePaths()
+  if (fs.existsSync(toml)) {
     try {
-      const content = fs.readFileSync(CONFIG_TOML, 'utf-8')
+      const content = fs.readFileSync(toml, 'utf-8')
       return parseToml(content) as Record<string, unknown>
     } catch (err) {
-      console.warn(`[Config] Failed to parse ${CONFIG_TOML}:`, err)
+      console.warn(`[Config] Failed to parse ${toml}:`, err)
     }
   }
 
-  if (fs.existsSync(CONFIG_JSON)) {
+  if (fs.existsSync(json)) {
     try {
-      const content = fs.readFileSync(CONFIG_JSON, 'utf-8')
+      const content = fs.readFileSync(json, 'utf-8')
       return JSON.parse(content) as Record<string, unknown>
     } catch (err) {
-      console.warn(`[Config] Failed to parse ${CONFIG_JSON}:`, err)
+      console.warn(`[Config] Failed to parse ${json}:`, err)
     }
   }
 
@@ -114,21 +115,22 @@ function loadEnvConfig(): Record<string, unknown> {
  * 采用简单的 TOML 序列化：仅支持一级 section + 字符串/数字值。
  */
 export function writeConfigField(section: string, key: string, value: string | number | boolean): void {
-  if (!fs.existsSync(CONFIG_DIR)) {
-    fs.mkdirSync(CONFIG_DIR, { recursive: true })
+  const { dir, toml, json } = getConfigFilePaths()
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true })
   }
 
   let existing: Record<string, Record<string, unknown>> = {}
-  if (fs.existsSync(CONFIG_TOML)) {
+  if (fs.existsSync(toml)) {
     try {
-      const content = fs.readFileSync(CONFIG_TOML, 'utf-8')
+      const content = fs.readFileSync(toml, 'utf-8')
       existing = parseToml(content) as Record<string, Record<string, unknown>>
     } catch {
       // 解析失败时从空开始，旧文件会被覆盖
     }
-  } else if (fs.existsSync(CONFIG_JSON)) {
+  } else if (fs.existsSync(json)) {
     try {
-      const content = fs.readFileSync(CONFIG_JSON, 'utf-8')
+      const content = fs.readFileSync(json, 'utf-8')
       existing = JSON.parse(content) as Record<string, Record<string, unknown>>
     } catch {
       // Match loadConfigFile: unreadable legacy JSON does not seed TOML writes.
@@ -164,7 +166,7 @@ export function writeConfigField(section: string, key: string, value: string | n
     lines.push('')
   }
 
-  fs.writeFileSync(CONFIG_TOML, lines.join('\n'), 'utf-8')
+  fs.writeFileSync(toml, lines.join('\n'), 'utf-8')
 }
 
 function deepMerge(base: Record<string, unknown>, override: Record<string, unknown>): Record<string, unknown> {

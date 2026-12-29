@@ -7,7 +7,6 @@ import { desktopConfigSchema, loadConfig, setConfigField } from '@openchatlab/co
 import { appLogger } from '@openchatlab/node-runtime'
 import type { DesktopCloseBehavior } from '@openchatlab/shared-types'
 import type { IpcContext } from './types'
-import { manualCheckForUpdates } from '../update/manager'
 import {
   applyCurrentTitleBarOverlay,
   applyTitleBarOverlayColor,
@@ -247,7 +246,11 @@ export function registerWindowHandlers(ctx: IpcContext): void {
   })
 
   // ==================== 更新检查 ====================
-  ctx.handle('check-update', manualCheckForUpdates)
+  ctx.handle('check-update', () => ({
+    currentVersion: getDesktopAppVersion(app.getVersion()),
+    hasUpdate: false,
+    error: 'Automatic updates are unavailable in this ChatHelper development build.',
+  }))
 
   ctx.handle('copyImage', async (_, dataUrl: string) => {
     if (typeof dataUrl !== 'string' || !/^data:image\/\w+;base64,/.test(dataUrl))

@@ -5,7 +5,7 @@
 import { app } from 'electron'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
-import { writeConfigField } from '@openchatlab/config'
+import { getConfigDir, writeConfigField } from '@openchatlab/config'
 import {
   createPendingDataDirMigration,
   hasDataDirMigrationConflict,
@@ -18,13 +18,28 @@ import {
 import { isInsideAppInstallDir, isPathSafe, isSubPath, writeMigrationLog } from '../utils/pathUtils'
 import {
   ensureDir,
+  getChatHelperPaths,
   getDefaultUserDataDir,
   getLogsDir,
   getSystemDataDir,
   getUserDataDir,
   setCachedUserDataDir,
 } from './locations'
+import { CHATHELPER_DATA_DIR_ENV } from '../app/identity'
+import {
+  canonicalizePath,
+  containsSymlink,
+  validateChatHelperUserDataDir,
+  validatePendingCleanupSource,
+  validatePendingDataDirMigrationPaths,
+} from './chathelper-guard'
 import { readStorageConfig, writeStorageConfig } from './storage-config'
+
+function isIsolatedConfigRoot(paths: ReturnType<typeof getChatHelperPaths>): boolean {
+  const actual = canonicalizePath(getConfigDir())
+  const expected = canonicalizePath(paths.configRoot)
+  return Boolean(actual && expected && actual === expected)
+}
 
 /**
  * 设置用户数据目录
@@ -36,17 +51,31 @@ export function setCustomDataDir(
   migrate: boolean = true
 ): { success: boolean; error?: string; from?: string; to?: string; requiresRelaunch?: boolean } {
   const normalized = typeof dataDir === 'string' ? dataDir.trim() : ''
-  const oldDir = getUserDataDir()
 
   try {
-    if (process.env.CHATLAB_DATA_DIR) {
-      return { success: false, error: 'CHATLAB_DATA_DIR 已设置，不能在界面中切换数据目录' }
+    if (process.env[CHATHELPER_DATA_DIR_ENV]) {
+      return {
+        success: false,
+        error: `${CHATHELPER_DATA_DIR_ENV} is set; the data directory cannot be switched in the UI`,
+      }
     }
+
+    const oldDir = getUserDataDir()
 
     const newDir = normalized || getDefaultUserDataDir()
 
     if (!path.isAbsolute(newDir)) {
       return { success: false, error: '数据目录必须是绝对路径' }
+    }
+
+    const paths = getChatHelperPaths()
+    const oldCheck = validateChatHelperUserDataDir(oldDir, paths)
+    if (!oldCheck.ok) {
+      return { success: false, error: `Current data directory is not safe: ${oldCheck.reason}` }
+    }
+    const newCheck = validateChatHelperUserDataDir(newDir, paths)
+    if (!newCheck.ok) {
+      return { success: false, error: `Refusing unsafe data directory: ${newCheck.reason}` }
     }
 
     if (migrate && oldDir !== newDir && isSubPath(oldDir, newDir)) {
@@ -67,7 +96,7 @@ export function setCustomDataDir(
     }
 
     if (!isUserDataDirSafeToUse(newDir)) {
-      return { success: false, error: '目标目录不为空且不包含 ChatLab 数据，请选择空目录或已有数据目录' }
+      return { success: false, error: '目标目录不为空且不包含 ChatHelper 数据，请选择空目录或已有数据目录' }
     }
 
     if (path.resolve(oldDir) === path.resolve(newDir)) {
@@ -78,6 +107,10 @@ export function setCustomDataDir(
 
     if (migrate && hasDataDirMigrationConflict(oldDir, newDir)) {
       return { success: false, error: 'DATA_DIR_DATABASE_CONFLICT' }
+    }
+
+    if (migrate && containsSymlink(oldDir)) {
+      return { success: false, error: '当前数据目录包含符号链接，无法确认迁移内容安全' }
     }
 
     const config = readStorageConfig()
@@ -101,8 +134,20 @@ export function applyPendingDataDirMigration(): { success: boolean; skipped?: bo
   const pending = config.pendingDataDirMigration
   if (!pending) return { success: true, skipped: true }
 
+  const paths = getChatHelperPaths()
+  const guard = validatePendingDataDirMigrationPaths(pending.from, pending.to, paths)
+  if (!guard.ok) {
+    const error = `Refusing pending data directory migration: ${guard.reason}`
+    console.warn('[Paths]', error)
+    writeMigrationLog(getLogsDir(), error, ensureDir)
+    return { success: false, error }
+  }
+
   const result = runPendingDataDirMigration(pending, {
     writeUserDataDir(dir) {
+      const check = validateChatHelperUserDataDir(dir, paths)
+      if (!check.ok) throw new Error(`Refusing to persist unsafe data directory: ${check.reason}`)
+      if (!isIsolatedConfigRoot(paths)) throw new Error('Refusing to write config outside the ChatHelper config root')
       writeConfigField('data', 'user_data_dir', dir)
       writeConfigField('data', 'electron_migration_done', true)
       setCachedUserDataDir(dir)
@@ -112,6 +157,15 @@ export function applyPendingDataDirMigration(): { success: boolean; skipped?: bo
       writeStorageConfig({ ...latest, pendingDataDirMigration: undefined })
     },
     recordPendingCleanup(sourceDir, targetDir) {
+      const cleanupCheck = validatePendingCleanupSource(sourceDir, paths, targetDir)
+      if (!cleanupCheck.ok) {
+        writeMigrationLog(
+          getLogsDir(),
+          `Skipped cleanup registration for unsafe path ${sourceDir}: ${cleanupCheck.reason}`,
+          ensureDir
+        )
+        return
+      }
       registerPendingDataDirCleanup(getSystemDataDir(), { sourceDir, targetDir })
     },
     log(message) {
@@ -157,6 +211,17 @@ export function preserveLegacyPendingDeleteDir(): void {
     }
 
     if (!isPathSafe(pendingDir)) {
+      writeStorageConfig({ ...config, pendingDeleteDir: undefined })
+      return
+    }
+
+    const cleanupCheck = validatePendingCleanupSource(pendingDir, getChatHelperPaths(), currentDir)
+    if (!cleanupCheck.ok) {
+      writeMigrationLog(
+        getLogsDir(),
+        `Discarded legacy cleanup record for unsafe path ${pendingDir}: ${cleanupCheck.reason}`,
+        ensureDir
+      )
       writeStorageConfig({ ...config, pendingDeleteDir: undefined })
       return
     }
