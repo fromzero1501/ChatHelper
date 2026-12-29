@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { draftWithHistory, observeSelected } from './context-draft.ts'
+import { makeLocalPreview } from './preview.ts'
+
+const ids = { sessionId: 'hidden-session', otherId: 'hidden-peer', meId: 'hidden-owner' }
+const input = {
+  ...ids,
+  messages: ['不应进入请求', '先看清单', '知道了', '再核对配件'].map((content, i) => ({
+    sessionId: ids.sessionId, senderId: i % 2 ? ids.otherId : ids.meId, speaker: '同名',
+    timestamp: i + 1, messageId: i + 10, content,
+  })),
+}
+const approved = makeLocalPreview(input).messages.slice(1)
+const context = { input, consent: { ...ids, approved }, useStyle: false }
+const signal = new AbortController().signal
+const brief = { mode: 'auto', goal: '谈价', incoming: '还在吗' } as const
+
+test('draft includes only authorized rows, with neither real identifiers nor private limits', () => {
+  const request = draftWithHistory(brief, signal, context)
+  assert.doesNotMatch(request.user, /hidden-|不应进入请求|同名/)
+  assert.deepEqual(JSON.parse(request.user).history.map((x: { role: string }) => x.role), ['other', 'me', 'other'])
+  assert.throws(() => draftWithHistory({ ...brief, limits: '清单' }, signal, context), /私密/)
+})
+
+test('profile request sends only counterpart text and maps temporary evidence numbers back to originals', async () => {
+  const result = await observeSelected(context, async ({ user }) => {
+    assert.doesNotMatch(user, /hidden-|不应进入请求|知道了|同名/)
+    assert.deepEqual(JSON.parse(user).messages.map((x: { messageId: number }) => x.messageId), [1, 2])
+    return JSON.stringify({ observations: [
+      { summary: '希望核对细节', citations: [{ messageId: 1, quote: '先看清单' }, { messageId: 2, quote: '再核对配件' }] },
+      { summary: '无依据', citations: [{ messageId: 1, quote: '一定成交' }, { messageId: 2, quote: '再核对配件' }] },
+    ] })
+  }, signal)
+  assert.equal(result.length, 1)
+  assert.deepEqual(result[0].citations.map((x) => x.messageId), [11, 13])
+})
+
+test('does not invoke the provider without sufficient explicitly selected source material', async () => {
+  let calls = 0
+  const insufficient = { ...context, consent: { ...ids, approved: approved.slice(0, 1) } }
+  await assert.rejects(observeSelected(insufficient, async () => { calls++; return '' }, signal), /两条/)
+  assert.equal(calls, 0)
+})
