@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { prepareBrief, type Brief } from './brief'
+import { overlapsPrivate } from './privacy'
 
 export interface DraftRequest {
   system: string
@@ -11,25 +12,18 @@ export type CompleteDraft = (request: DraftRequest) => Promise<string>
 
 const privateWarning = '建议可能包含私密限制，已停止显示。请调整目标后重试。'
 
-function fold(value: string): string {
-  return value.normalize('NFKC').toLowerCase().replace(/[\p{P}\p{Z}\p{Cf}\s￥¥$]/gu, '')
-}
-
 // Keep limits local: a free-form instruction is not an enforceable budget.
 export function checkDraft(value: string, limits = ''): string {
   if (typeof value !== 'string' || !value.trim()) throw new Error('没有收到可用的回复，请重试。')
-  const output = fold(value)
-  for (const part of limits.split(/[\n，,。；;、]/u)) {
-    const phrase = fold(part)
-    if (phrase && output.includes(phrase)) throw new Error(privateWarning)
-  }
-  const amounts = limits.normalize('NFKC').replace(/(?<=\d)[,，\s](?=\d)/gu, '').match(/\d+(?:\.\d+)?/g) ?? []
-  if (amounts.some((amount) => output.includes(fold(amount)))) throw new Error(privateWarning)
+  if (overlapsPrivate(value, limits)) throw new Error(privateWarning)
   return value.trim()
 }
 
 export function makeDraftRequest(brief: Brief, signal: AbortSignal): DraftRequest {
   const { expert, instructions, context } = prepareBrief(brief)
+  if (overlapsPrivate(context.goal, context.limits) || overlapsPrivate(context.incoming, context.limits)) {
+    throw new Error('材料中包含私密限制，请从目标或对方消息中移除重叠内容后再生成。')
+  }
   const system = [
     instructions,
     '只输出一条可以直接复制给对方的自然中文短回复。不要前缀、解释、备选、引号或分析。',
