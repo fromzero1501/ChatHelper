@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import type { CompleteDraft } from './reply'
+import { DraftConfigurationError, type CompleteDraft } from './reply'
 import { fetchSSE } from '../utils/sse'
 import { collectReply, type ReplyChunk } from './response-stream'
 
 const CHAT_STREAM_URL = '/_web/ai/llm/chat-stream'
-const missingConfigError = '尚未配置可用的默认模型，请先在设置中完成模型配置后重试。'
 const incompleteDraftError = '没有收到完整建议，请重试。'
 const failedDraftError = '生成未完成，请检查模型连接后重试。'
 
@@ -51,7 +50,7 @@ export const completeDraft: CompleteDraft = async ({ system, user, signal }) => 
   } catch (error) {
     if (signal.aborted) throw createAbortError()
     if (failure) throw failure
-    if (isMissingConfig(error)) throw new Error(missingConfigError)
+    if (isMissingConfig(error)) throw new DraftConfigurationError()
     throw new Error(failedDraftError)
   } finally {
     signal.removeEventListener('abort', abort)

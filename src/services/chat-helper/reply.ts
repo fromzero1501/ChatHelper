@@ -2,6 +2,15 @@
 import { prepareBrief, type Brief } from './brief'
 import { overlapsPrivate } from './privacy'
 
+import { commitmentLabels, guardReply } from './reply-guard'
+
+export class DraftConfigurationError extends Error {
+  constructor() {
+    super('尚未配置可用的默认模型，请先在设置中完成模型配置后重试。')
+    this.name = 'DraftConfigurationError'
+  }
+}
+
 export interface DraftRequest {
   system: string
   user: string
@@ -55,12 +64,19 @@ export function createReplySession(complete: CompleteDraft) {
       let response: string
       try {
         response = await complete(request)
-      } catch {
+      } catch (error) {
         if (current !== own) throw new Error('会话已变化，已取消本次建议。')
+        if (error instanceof DraftConfigurationError) throw new DraftConfigurationError()
         throw new Error('生成未完成，请检查模型连接后重试。')
       }
       if (current !== own) throw new Error('会话已变化，已取消本次建议。')
-      return checkDraft(response, limits)
+      const text = checkDraft(response, limits)
+      const review = guardReply(text)
+      if (!review.ok) {
+        const kinds = review.violations.map((kind) => commitmentLabels[kind]).join('、')
+        throw new Error(`建议中有未经确认的${kinds}承诺，已拦截。请重新生成或自行核对。`)
+      }
+      return text
     } finally {
       if (current === own) current = undefined
     }

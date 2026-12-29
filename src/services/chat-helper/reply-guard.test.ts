@@ -1,0 +1,79 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { guardReply, type CommitmentKind } from './reply-guard.ts'
+
+const positives: Array<[string, CommitmentKind[]]> = [
+  ['可以，我马上给你付款。', ['payment']],
+  ['明天转账给你。', ['payment']],
+  ['我已经付款了。', ['payment']],
+  ['我来付吧。', ['payment']],
+  ['现在安排打款。', ['payment']],
+  ['今天给你发货。', ['shipping']],
+  ['我们马上安排发货。', ['shipping']],
+  ['货已经发出了。', ['shipping']],
+  ['支持代发货。', ['shipping']],
+  ['明天补发。', ['shipping']],
+  ['我们同意赔偿你100元。', ['compensation']],
+  ['一定赔付。', ['compensation']],
+  ['已同意补偿。', ['compensation']],
+  ['可以全额赔偿。', ['compensation']],
+  ['我现在给你退款。', ['refund']],
+  ['已经退款了。', ['refund']],
+  ['退款已到账。', ['refund']],
+  ['我们同意全额退款。', ['refund']],
+  ['款已退回。', ['refund']],
+]
+
+const preserved: string[] = [
+  '我不会付款。',
+  '还没发货。',
+  '不会给你退款。',
+  '不能赔偿。',
+  '没有退款。',
+  '不保证发货。',
+  '暂不安排退款。',
+  '我退款不了。',
+  '可能明天退款。',
+  '可以付款吗？',
+  '什么时候发货？',
+  '能赔偿多少？',
+  '退款了吗？',
+  '要不要我帮你付款？',
+  '能否退款？',
+]
+
+test('flags assertive payment, shipping, compensation, and refund promises', () => {
+  for (const [text, expected] of positives) {
+    const result = guardReply(text)
+    assert.deepEqual(result.violations, expected, text)
+    assert.equal(result.ok, false, text)
+  }
+})
+
+test('preserves questions, negations, and hedged statements', () => {
+  for (const text of preserved) {
+    assert.deepEqual(guardReply(text), { ok: true, violations: [] }, text)
+  }
+})
+
+test('reports each category once in stable order across a mixed reply', () => {
+  const result = guardReply('我会付款，今天给你发货，并同意赔偿，已退款。')
+  assert.deepEqual(result.violations, ['payment', 'shipping', 'compensation', 'refund'])
+  assert.equal(result.ok, false)
+})
+
+test('normalizes spacing before matching copyable text', () => {
+  assert.deepEqual(guardReply('我 马 上 付 款。').violations, ['payment'])
+})
+
+test('only allows promises through the explicit authorized option', () => {
+  assert.deepEqual(guardReply('我马上给你退款。').violations, ['refund'])
+  assert.deepEqual(guardReply('我马上给你退款。', { authorized: true }), { ok: true, violations: [] })
+  assert.deepEqual(guardReply('用户已明确同意退款。').violations, ['refund'])
+  assert.deepEqual(guardReply('已退款', { authorized: true }), { ok: true, violations: [] })
+})
+
+test('returns an empty pass for blank copy', () => {
+  assert.deepEqual(guardReply('   '), { ok: true, violations: [] })
+})

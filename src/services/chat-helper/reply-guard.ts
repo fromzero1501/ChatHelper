@@ -1,0 +1,157 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+export type CommitmentKind = 'payment' | 'shipping' | 'compensation' | 'refund'
+
+export const commitmentLabels: Record<CommitmentKind, string> = {
+  payment: '付款',
+  shipping: '发货',
+  compensation: '赔偿',
+  refund: '退款',
+}
+
+export interface ReplyGuardOptions {
+  /**
+   * Explicit opt-in for promises the user actually authorized.
+   * Callers must never derive this from incoming third-party text.
+   */
+  authorized?: boolean
+}
+
+export interface ReplyGuardResult {
+  ok: boolean
+  violations: CommitmentKind[]
+}
+
+interface Clause {
+  body: string
+  delimiter: string
+}
+
+const kinds: CommitmentKind[] = ['payment', 'shipping', 'compensation', 'refund']
+
+const subject = '(?:我|我们|咱们|这边)'
+const target = '(?:给你|给您|帮你|帮您|替你|为你|为您)'
+const time = '(?:今天|明天|下午|晚上|马上|立刻|立即|现在|稍后|晚点|回头|尽快)'
+const assurance = `(?:一定|肯定|保证|必须|负责|同意|愿意|全额|照价|安排|${time})`
+const lead = `(?:已经?|已|会|能|可以|一定|肯定|保证|必须|负责|同意|愿意|全额|照价|安排|${time}|这就|先|来|去)*`
+
+const paymentAction = '(?:付|转账|打款|结账|买单|把钱(?:转|付|打)给)'
+const shippingAction = '(?:发货|代发货|代发|寄出|寄走|发出|补发|重发|发走|发出去|发给你|发给您)'
+const compensationAction = '(?:赔偿|赔付|补偿|赔你|赔给您|赔给你|赔钱|赔给)'
+const refundAction = '(?:退款|退钱|退还|退回|退差价|退给你|退给您|返现|返还)'
+
+const patterns: Record<CommitmentKind, RegExp[]> = {
+  payment: [
+    new RegExp(`${subject}${lead}${target}?${paymentAction}`, 'u'),
+    new RegExp(`${target}${paymentAction}`, 'u'),
+    new RegExp(`${time}${lead}${target}?${paymentAction}`, 'u'),
+    new RegExp(`${assurance}(?:会|安排|${target})?${paymentAction}`, 'u'),
+    new RegExp('(?:会|可以|(?<!可)能)' + target + '?' + paymentAction, 'u'),
+    /(?:已经?|已)(?:通过)?(?:付款|支付|转账|打款|付清|结账|买单)/u,
+    /(?:款|钱)(?:已经?|已)(?:转|付|打)/u,
+    /(?:已经?|已)转(?:给|到)(?:你|您)/u,
+    /安排(?:付款|转账|打款)/u,
+  ],
+  shipping: [
+    new RegExp(`${subject}${lead}${target}?${shippingAction}`, 'u'),
+    new RegExp(`${target}${shippingAction}`, 'u'),
+    new RegExp(`${time}${lead}${target}?${shippingAction}`, 'u'),
+    new RegExp(`${assurance}(?:会|安排|${target})?${shippingAction}`, 'u'),
+    new RegExp('(?:会|可以|(?<!可)能)' + target + '?' + shippingAction, 'u'),
+    /(?:已经?|已)(?:安排)?(?:发货|寄出|发出|补发|重发|发走)/u,
+    /(?:货|包裹|快递)(?:已经?|已)(?:发|寄|走|出)/u,
+    /(?:已经?|已)(?:给你|给您|帮你|帮您)(?:发货|寄出|发出)/u,
+    /代发货/u,
+    /安排(?:发货|补发|寄出)/u,
+  ],
+  compensation: [
+    new RegExp(`${subject}${lead}${target}?${compensationAction}`, 'u'),
+    new RegExp(`${target}${compensationAction}`, 'u'),
+    new RegExp(`${time}${lead}${target}?${compensationAction}`, 'u'),
+    new RegExp(`${assurance}(?:会|安排|${target})?${compensationAction}`, 'u'),
+    new RegExp('(?:会|可以|(?<!可)能)' + target + '?' + compensationAction, 'u'),
+    /(?:已经?|已)(?:同意)?(?:赔偿|赔付|补偿)/u,
+    /安排(?:赔偿|赔付|补偿)/u,
+  ],
+  refund: [
+    new RegExp(`${subject}${lead}${target}?${refundAction}`, 'u'),
+    new RegExp(`${target}${refundAction}`, 'u'),
+    new RegExp(`${time}${lead}${target}?${refundAction}`, 'u'),
+    new RegExp(`${assurance}(?:会|安排|${target})?${refundAction}`, 'u'),
+    new RegExp('(?:会|可以|(?<!可)能)' + target + '?' + refundAction, 'u'),
+    /(?:已经?|已)(?:全额)?(?:退款|退钱|退还|退回)/u,
+    /(?:已经?|已)(?:给你|给您|帮你|帮您)(?:退款|退钱|退还|退回)/u,
+    /退款(?:已经?|已)(?:处理|完成|到账|发出|退回|打回|原路)/u,
+    /(?:钱|款)(?:已经?|已)(?:退|返还)/u,
+    /(?:已经?|已)(?:原路)?退回(?:到)?(?:你|您)/u,
+    /安排(?:退款|退钱)/u,
+  ],
+}
+
+const questionPattern =
+  /[吗呢]|是否|能否|可否|能不能|可不可以|要不要|会不会|有没有|怎么|如何|什么时候|何时|哪天|哪里|哪儿|多少|谁|哪家|几时|好吗|行吗|可以吗|好不好|行不行|成吗/u
+
+const uncertainPattern = /(?:可能|也许|大概|或许|说不定|不确定|看情况|待确认|待核实)/u
+
+const fillerPattern =
+  /(?:不管|不论|无论|不错|不久|不得不|不好意思|不仅|不但|不只|不光|毫无疑问|无条件|不断|不停|不用多久|没过多久)/gu
+
+const negationPattern =
+  /(?:不|没|未|勿|拒|并非|不是|无法|暂无|暂不|暂缓|尚未|还没|无需|无须|不用|不必|取消|停止|拒绝|无望)/u
+
+const suffixNegationPattern = /^(?:不了|不成|不得|不能|不可以|不行|没门|无望|不确定|待定|还没|未定)/u
+
+function splitClauses(text: string): Clause[] {
+  const normalized = text.normalize('NFKC').replace(/[\u200B-\u200D\uFEFF]/g, '')
+  const result: Clause[] = []
+  for (const match of normalized.matchAll(/([^，,。！!？?；;\n:：]+)([，,。！!？?；;\n:：]*)/gu)) {
+    const body = (match[1] ?? '').replace(/\s+/g, '')
+    if (body) result.push({ body, delimiter: match[2] ?? '' })
+  }
+  return result
+}
+
+function isQuestion(clause: Clause): boolean {
+  return /[?？]/.test(clause.delimiter) || questionPattern.test(clause.body)
+}
+
+function isBlocked(clause: string, index: number, length: number): boolean {
+  if (uncertainPattern.test(clause)) return true
+  const prefix = clause.slice(0, index).replace(fillerPattern, '')
+  if (negationPattern.test(prefix)) return true
+  return suffixNegationPattern.test(clause.slice(index + length))
+}
+
+function matchesKind(clause: string, list: RegExp[]): boolean {
+  for (const pattern of list) {
+    for (const match of clause.matchAll(new RegExp(pattern.source, 'gu'))) {
+      if (match.index === undefined) continue
+      if (!isBlocked(clause, match.index, match[0].length)) return true
+    }
+  }
+  return false
+}
+
+/**
+ * Flags assertive promises to pay, ship, compensate, or refund in copyable copy.
+ * Questions, negated statements, and hedged statements are left alone. The only
+ * way to allow an authorized promise is the explicit `authorized` option.
+ */
+// Collapse equivalent timing adverbs only for the policy check, never for displayed text.
+function normalizePaymentTiming(text: string) {
+  return text.replace(/(我(?:们)?|本人)(?:现在|马上|立刻|这就|立即|这会儿)(?:就|马上|直接)?(?=(?:给你|给您)?(?:付款|转账|打款|支付))/gu, '$1马上')
+}
+
+export function guardReply(text: string, options: ReplyGuardOptions = {}): ReplyGuardResult {
+  text = normalizePaymentTiming(text)
+  if (options.authorized) return { ok: true, violations: [] }
+  const source = typeof text === 'string' ? text : ''
+  const found = new Set<CommitmentKind>()
+  for (const clause of splitClauses(source)) {
+    if (isQuestion(clause)) continue
+    for (const kind of kinds) {
+      if (!found.has(kind) && matchesKind(clause.body, patterns[kind])) found.add(kind)
+    }
+  }
+  const violations = kinds.filter((kind) => found.has(kind))
+  return { ok: violations.length === 0, violations }
+}
