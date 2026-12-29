@@ -112,3 +112,31 @@ test('only one explicit yuan total can receive a local amount comparison', () =>
     assert.equal(reviewDraftPrice(draft, 'buy', '90'), 'manual_review', draft)
   }
 })
+
+test('fees, unit prices and different currencies must not receive a total-price verdict', () => {
+  const ambiguous = [
+    '退款80元，另付二十元',
+    '¥12,34元',
+    '报价1万2千元',
+    '报价人民币80元/套',
+    '报价80元至100元',
+    '价格80元左右',
+    '单价80元',
+    'USD 80元',
+    '预算80元，另外三万元',
+    '这是80元，每件另付',
+    '￥.99元',
+    '先付80元，余款另议',
+    '80元 / 件',
+    '一共80元，另收包装费',
+    '80元人民币，邮费另算',
+    '80元一件',
+  ]
+  for (const draft of ambiguous) {
+    assert.equal(reviewDraftPrice(draft, 'buy', '100'), 'manual_review', draft)
+    assert.equal(reviewDraftPrice(draft, 'sell', '100'), 'manual_review', draft)
+  }
+  assert.equal(reviewDraftPrice('报价0.8万元', 'sell', '9000'), 'below_floor')
+  assert.equal(reviewDraftPrice('价格是1.2万元。', 'buy', '12000'), 'amount_in_range')
+  assert.equal(reviewDraftPrice('80元包邮', 'buy', '90'), 'amount_in_range')
+})
