@@ -9,6 +9,9 @@ import { buildStyleHints } from '../../services/chat-helper/style-hints'
 import { parsePastedConversation, PastedConversationError } from '../../services/chat-helper/pasted-conversation'
 import { selectHistory } from '../../services/chat-helper/history'
 import HistoryScopePicker from './HistoryScopePicker.vue'
+import { bindObservations, profileScope } from '../../services/chat-helper/profile-session'
+import { createReviewVault, type StoredReviewDecision } from '../../services/chat-helper/review-vault'
+import type { Observation } from '../../services/chat-helper/profile'
 import HistoryPreview from './HistoryPreview.vue'
 
 const props = defineProps<{ sessionId: string; limits: string }>()
@@ -24,7 +27,56 @@ const error = ref('')
 const snapshot = shallowRef<ReadyPreview>()
 const ids = ref<number[]>([])
 const useStyle = ref(false)
-const observations = shallowRef<Awaited<ReturnType<typeof observeSelected>>>([])
+interface ReviewRow {
+  observation: Observation
+  decision: StoredReviewDecision | null
+  editing: boolean
+  draft: string
+}
+const observations = ref<ReviewRow[]>([])
+const saving = ref(false)
+const storageNotice = ref('')
+
+function localVault() {
+  if (source.value !== 'session') return null
+  try {
+    return createReviewVault(window.localStorage)
+  } catch {
+    return null
+  }
+}
+
+async function review(row: ReviewRow, decision: StoredReviewDecision | null) {
+  const target = snapshot.value
+  if (!target || saving.value || !observations.value.includes(row)) return
+  const ticket = revision
+  saving.value = true
+  error.value = ''
+  try {
+    const vault = localVault()
+    if (source.value === 'session' && !vault) {
+      error.value = '本机存储不可用，未更改之前的决定。'
+      return
+    }
+    if (decision) {
+      const context = await approved()
+      if (!context || ticket !== revision || target !== snapshot.value) return
+      const checked = bindObservations(target, rows.value, ids.value, [row.observation])
+      if (!checked.length) throw new Error('Invalid evidence')
+      await vault?.save(target, { ...profileScope(target), observation: row.observation, ...decision })
+    } else {
+      await vault?.delete(target, row.observation)
+    }
+    if (ticket !== revision) return
+    row.decision = decision
+    row.editing = false
+    row.draft = ''
+  } catch {
+    if (ticket === revision) error.value = '未能更改决定，请重新核对原文和本机存储。'
+  } finally {
+    if (ticket === revision) saving.value = false
+  }
+}
 let revision = 0
 let analysis: AbortController | undefined
 const rows = computed(() => snapshot.value?.selection.messages ?? [])
@@ -36,6 +88,8 @@ function invalidate() {
   analysis?.abort()
   pending.value = false
   observations.value = []
+  saving.value = false
+  storageNotice.value = ''
   error.value = ''
   emit('invalidate')
 }
@@ -124,8 +178,22 @@ async function analyze() {
     if (ticket !== revision) return
     refreshSelection(context, await readPair())
     if (ticket !== revision) return
-    observations.value = result
-    if (!result.length) error.value = '没有可由两条不同原文支持的观察。'
+    const target = snapshot.value
+    if (!target) return
+    const bound = bindObservations(target, rows.value, ids.value, result)
+    const vault = localVault()
+    if (source.value === 'session' && !vault) {
+      storageNotice.value = '本机存储不可用，未读取历史纠错。'
+    }
+    const reviewed = await Promise.all(bound.map(async (observation) => ({
+      observation,
+      decision: vault ? await vault.load(target, observation) : null,
+      editing: false,
+      draft: '',
+    })))
+    if (ticket !== revision) return
+    observations.value = reviewed
+    if (!reviewed.length) error.value = '没有可由两条不同原文支持的观察。'
   } catch {
     if (ticket === revision) error.value = '本次分析未完成，请检查模型和所选消息后重试。'
   } finally { if (ticket === revision) pending.value = false }
@@ -149,10 +217,33 @@ async function analyze() {
       <label v-if="hints.length" class="block"><input v-model="useStyle" type="checkbox" /> 仅参考我的表达习惯：{{ hints.join('，') }}</label>
       <p class="text-xs text-gray-500">生成回复将附带勾选的 {{ ids.length }} 条原文。分析只发送勾选的对方发言，原文中的个人信息不会自动删除。</p>
       <button type="button" :disabled="pending || otherCount < 2" class="text-primary-600 disabled:opacity-50" @click="analyze">分析对方的 {{ otherCount }} 条发言（至少两条）</button>
-      <div v-for="item in observations" :key="item.summary" class="rounded-lg bg-gray-50 p-2 dark:bg-white/5">
-        <strong>沟通倾向推测：</strong>{{ item.summary }}
-        <blockquote v-for="cite in item.citations" :key="cite.messageId" class="mt-1 whitespace-pre-wrap break-words text-xs">#{{ cite.messageId }} {{ cite.quote }}</blockquote>
-      </div>
+      <p v-if="storageNotice" role="status">{{ storageNotice }}</p>
+      <p v-if="observations.length" class="text-xs text-gray-500">
+        {{ source === 'session' ? '否定和手写更正仅保存在本机，按相同原文匹配，不发给模型。' : '粘贴记录没有固定联系人，纠错只在本次分析中有效。' }}
+      </p>
+      <article v-for="(row, index) in observations" :key="index" class="space-y-2 rounded-lg bg-gray-50 p-3 dark:bg-white/5">
+        <p v-if="row.decision?.action === 'reject'" class="text-gray-500">已否定这条推测</p>
+        <p v-else-if="row.decision?.action === 'correct'" class="whitespace-pre-wrap break-words"><strong>我的更正：</strong>{{ row.decision.correction }}</p>
+        <p v-else class="break-words"><strong>沟通倾向推测：</strong>{{ row.observation.summary }}</p>
+        <details>
+          <summary class="cursor-pointer text-xs">核对原话（{{ row.observation.citations.length }} 条）</summary>
+          <blockquote v-for="cite in row.observation.citations" :key="cite.messageId" class="mt-1 whitespace-pre-wrap break-words border-l-2 pl-2 text-xs">#{{ cite.messageId }} {{ cite.quote }}</blockquote>
+        </details>
+        <div v-if="row.editing" class="space-y-2">
+          <textarea v-model="row.draft" aria-label="手写更正" maxlength="500" rows="2" class="w-full rounded border p-2 dark:bg-transparent" />
+          <div class="flex gap-4 text-xs">
+            <button type="button" :disabled="saving || !row.draft.trim()" @click="review(row, { action: 'correct', correction: row.draft.trim() })">
+              {{ source === 'session' ? '确认保存到本机' : '仅本次更正' }}
+            </button>
+            <button type="button" :disabled="saving" @click="row.editing = false; row.draft = ''">取消</button>
+          </div>
+        </div>
+        <div v-else class="flex gap-4 text-xs text-primary-600">
+          <button v-if="!row.decision" type="button" :disabled="saving" @click="review(row, { action: 'reject' })">否定推测</button>
+          <button type="button" :disabled="saving" @click="row.draft = row.decision?.action === 'correct' ? row.decision.correction : ''; row.editing = true">手写更正</button>
+          <button v-if="row.decision" type="button" :disabled="saving" @click="review(row, null)">撤销决定</button>
+        </div>
+      </article>
     </template>
     <p v-if="error" role="alert">{{ error }}</p>
   </div>

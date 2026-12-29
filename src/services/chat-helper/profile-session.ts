@@ -51,3 +51,19 @@ export function materializeProfile(
 ) {
   return reviewedProfile(profileScope(target), profileSources(target, selection), observations, decisions)
 }
+
+// Rebind anonymous model citations only to consented rows from the active pair.
+export function bindObservations(
+  target: ProfileTarget,
+  rows: readonly SelectedHistoryMessage[],
+  approved: readonly number[],
+  items: readonly { summary: string; citations: readonly { messageId: number; quote: string }[] }[]
+) {
+  const scope = profileScope(target)
+  const allowed = new Set(approved)
+  const observations = items.map(({ summary, citations }) => ({
+    summary,
+    citations: citations.map(({ messageId, quote }) => ({ ...scope, messageId, quote })),
+  }))
+  return materializeProfile(target, rows.filter((row) => allowed.has(row.messageId)), observations, [])
+}
