@@ -36,5 +36,15 @@ export function refreshSelection(previous: ApprovedContext, latest: SessionHisto
   if (approvedExcerpts(input, previous.consent).length !== previous.consent.approved.length) {
     throw new Error('聊天记录已更新，请重新选择。')
   }
-  return { ...previous, input }
+  // Style hints were previewed from this exact snapshot, not from future unselected messages.
+  // Revalidate the selected quotes against current data, but never expand the approved input.
+  if (previous.useStyle) {
+    const ownRows = (source: HistorySelectionInput) => source.messages
+      .filter((row) => String(row.senderId) === String(source.meId))
+      .map((row) => [row.sessionId, row.messageId, row.timestamp, row.content])
+    if (JSON.stringify(ownRows(previous.input)) !== JSON.stringify(ownRows(input))) {
+      throw new Error('本人发言已更新，请重新预览表达习惯。')
+    }
+  }
+  return previous
 }

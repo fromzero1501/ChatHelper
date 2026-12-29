@@ -26,3 +26,31 @@ test('omits unapproved messages and rejects stale or repeated identifiers', () =
   assert.deepEqual(JSON.parse(request.user).history, [{ role: 'other', content: '想确认一下价格' }])
   assert.doesNotMatch(request.user, /不选|同名|local-a|buyer|owner/)
 })
+
+test('a late change to unselected personal messages cannot silently change approved style', () => {
+  const target = { sessionId: 'style-isolation', meId: 'myself', otherId: 'contact' }
+  const previewFor = (last: string): ReadyPreview => {
+    const messages = ['对方的原话', '第一条', '第二条', '第三条', '第四条', last].map((content, index) => ({
+      sessionId: target.sessionId,
+      senderId: index ? target.meId : target.otherId,
+      speaker: index ? '本人' : '对方',
+      timestamp: index + 1,
+      messageId: index + 1,
+      content,
+    }))
+    return { status: 'ready', ...target, selection: selectHistory({ ...target, messages }) }
+  }
+  const shown = previewFor('第五条')
+  const changed = previewFor('这是一条后续同步进来的新发言，未出现在授权预览中。')
+  const withStyle = confirmSelection(shown, [1], true)
+  assert.throws(() => refreshSelection(withStyle, changed))
+  const quotesOnly = confirmSelection(shown, [1], false)
+  const request = draftWithHistory(
+    { incoming: '好么', goal: '', mode: 'auto' },
+    new AbortController().signal,
+    refreshSelection(quotesOnly, changed)
+  )
+  assert.deepEqual(JSON.parse(request.user).history, [{ role: 'other', content: '对方的原话' }])
+  assert.doesNotMatch(request.user + request.system, /后续同步|第五条/)
+  assert.doesNotThrow(() => refreshSelection(withStyle, shown))
+})
