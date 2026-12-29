@@ -150,3 +150,32 @@ export function reviewQuote(input: QuoteReviewInput): QuoteReview {
 export function toModelQuoteContext(review: QuoteReview): { status: QuoteReviewStatus; reason: QuoteReviewReason } {
   return { status: review.status, reason: review.reason }
 }
+
+export type DraftPriceCheck = 'inactive' | 'manual_review' | 'above_max' | 'below_floor' | 'amount_in_range'
+
+// Only compare one explicit CNY amount. A result about an amount is never approval of the whole draft.
+export function reviewDraftPrice(
+  draft: string,
+  side: 'buy' | 'sell' | '',
+  limit: string
+): DraftPriceCheck {
+  if (!draft.trim() || !side || !limit.trim()) return 'inactive'
+  const value = draft.normalize('NFKC')
+  if (!parseAmount(limit).ok) return 'manual_review'
+  // Multiple figures, fees, ranges and unit prices cannot be compared as a single total.
+  if (/[零〇一二三四五六七八九十百千亿两半几数]+(?:元|块|圆)|[约余多折起至]|以上|以下|至少|最多|超过|不到|左右|大概|另加|运费|邮费|定金|订金|尾款|补差|分期|每|单价|含税|不含|外币|美元|美金|日元|韩元|欧元|港元|加元|澳元|新台币|港币|英镑|[$€£%+~–—负-]/u.test(value)) return 'manual_review'
+  const figures = value.match(/[0-9]+(?:,[0-9]+)*(?:[.][0-9]+)?/gu)
+  if (figures?.length !== 1) return 'manual_review'
+  const number = figures[0]
+  const index = value.indexOf(number)
+  const before = value.slice(0, index).trimEnd()
+  const after = value.slice(index + number.length).trimStart()
+  if (/[.,]$/u.test(before) || /^[.,][0-9]/u.test(after)) return 'manual_review'
+  const prefix = /(?:人民币|¥)$/u.test(before)
+  const suffix = /^(万)?(?:元|块|圆)(?![万亿每]|[/])/u.exec(after)
+  if (!suffix && (!prefix || (after && !/^[,。!？?;；、)）]/u.test(after)))) return 'manual_review'
+  const quote = number + (suffix?.[1] ?? '')
+  const result = side === 'buy' ? reviewQuote({ side, quote, maxPrice: limit }) : reviewQuote({ side, quote, floorPrice: limit })
+  if (result.reason === 'above_max' || result.reason === 'below_floor') return result.reason
+  return result.status === 'within_limit' ? 'amount_in_range' : 'manual_review'
+}

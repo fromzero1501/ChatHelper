@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import assert from 'node:assert/strict'
+import { reviewDraftPrice } from './transaction.ts'
 import test from 'node:test'
 import { detectTradeSide, parseAmount, reviewQuote, toModelQuoteContext } from './transaction.ts'
 
@@ -98,4 +99,16 @@ test('model-facing context never exposes private limit amounts', () => {
   const serialized = JSON.stringify(context) + JSON.stringify(review)
   assert.equal(serialized.includes('8888'), false)
   assert.equal(serialized.includes('9000'), false)
+})
+
+test('only one explicit yuan total can receive a local amount comparison', () => {
+  assert.equal(reviewDraftPrice('报价１２，０００元。', 'buy', '11999'), 'above_max')
+  assert.equal(reviewDraftPrice('价格是1.2万元。', 'sell', '12001'), 'below_floor')
+  assert.equal(reviewDraftPrice('合计¥99.90。', 'buy', '99.9'), 'amount_in_range')
+  assert.equal(reviewDraftPrice('报价80元', 'sell', ''), 'inactive')
+  assert.equal(reviewDraftPrice('报价80元', '', '90'), 'inactive')
+  assert.equal(reviewDraftPrice('', 'buy', '99'), 'inactive')
+  for (const draft of ['80至90元', '大概80元', '80元另加运费', '定金80元', '80美元', '两百元', '80元/件', '报价80', '¥1.2万', '报价80元，数量2件']) {
+    assert.equal(reviewDraftPrice(draft, 'buy', '90'), 'manual_review', draft)
+  }
 })

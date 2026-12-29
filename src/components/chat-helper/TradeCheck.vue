@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { reviewQuote } from '../../services/chat-helper/transaction'
+import { reviewDraftPrice, reviewQuote } from '../../services/chat-helper/transaction'
 
 const side = ref<'buy' | 'sell' | ''>('')
 const limit = ref('')
@@ -18,6 +18,16 @@ const result = computed(() => {
   if (check.status === 'violates_limit') return side.value === 'buy' ? '超过最高买价。' : '低于最低卖价。'
   return '此金额在设定范围内，运费和其他条件需另行核对。'
 })
+const props = defineProps<{ draft: string }>()
+const draftStatus = computed(() => reviewDraftPrice(props.draft, side.value, limit.value))
+const messages = {
+  inactive: '',
+  manual_review: '草稿金额或条件不明确，请手动核对总价。',
+  above_max: '草稿中的金额超过最高买价，建议修改后再使用。',
+  below_floor: '草稿中的金额低于最低卖价，建议修改后再使用。',
+  amount_in_range: '识别出的单笔金额在范围内。请另行核对数量、费用和条件。',
+} as const
+
 function clear() {
   limit.value = ''
   quote.value = ''
@@ -25,9 +35,13 @@ function clear() {
 </script>
 
 <template>
+  <p v-if="draftStatus !== 'inactive'" role="status" class="rounded border px-3 py-2 text-sm"
+    :class="draftStatus === 'amount_in_range' ? 'border-gray-300' : 'border-amber-500 text-amber-800 dark:text-amber-300'">
+    {{ messages[draftStatus] }}
+  </p>
   <details class="rounded-lg border border-gray-200 px-3 py-2 text-sm dark:border-gray-700">
     <summary class="cursor-pointer font-medium">核对报价 · 仅本机</summary>
-    <p class="my-2 text-xs text-gray-500">只核对下方填写的金额，不读取草稿，也不把金额发给模型。</p>
+    <p class="my-2 text-xs text-gray-500">选定身份和底线后，本机还会核对草稿中的单笔人民币金额。这里只提示，不会阻止复制。</p>
     <label class="flex items-center gap-2">我的身份
       <select v-model="side" class="rounded border p-1 dark:bg-gray-900" @change="clear">
         <option value="">请选择</option>
