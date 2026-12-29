@@ -10,6 +10,7 @@ export const expertLabels: Record<Mode, string> = {
 }
 
 export interface Brief {
+  variant?: 'concise' | 'gentle' | 'clear'
   mode: Mode
   goal: string
   limits?: string

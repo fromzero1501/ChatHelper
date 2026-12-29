@@ -65,3 +65,27 @@ test('private limits apply to selected peer history before sending an analysis o
   await assert.rejects(session.generate({ ...input, limits }, (brief, signal) => draftWithHistory(brief, signal, context)))
   assert.equal(requests, 0)
 })
+
+test('variants use only fixed instructions; no prior draft, private terms or extra request', async () => {
+  const sent: Array<{ system: string; user: string }> = []
+  const session = createReplySession(async ({ system, user }) => {
+    sent.push({ system, user })
+    return '仅此一次的模拟草稿'
+  })
+  const material = { ...input, limits: '私密成本7913元' }
+  await session.generate(material)
+  for (const variant of ['concise', 'gentle', 'clear'] as const) {
+    await session.generate({ ...material, variant })
+  }
+  assert.equal(sent.length, 4)
+  assert.equal(new Set(sent.map((item) => item.system)).size, 4)
+  assert.equal(new Set(sent.map((item) => item.user)).size, 1)
+  assert.doesNotMatch(JSON.stringify(sent), /7913|私密成本|仅此一次的模拟草稿/)
+  await session.generate({ ...material, variant: 'injected' as 'clear' })
+  assert.deepEqual(sent[4], sent[0])
+})
+
+test('a gentler variant must still block an unauthorized payment promise', async () => {
+  const session = createReplySession(async () => '我现在就付款。')
+  await assert.rejects(session.generate({ ...input, variant: 'gentle' }), /付款.*拦截/)
+})

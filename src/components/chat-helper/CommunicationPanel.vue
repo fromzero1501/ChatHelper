@@ -64,13 +64,14 @@ export function createCommunicationPanelController(options: CommunicationPanelOp
     state.loading = false
   }
 
-  async function generate() {
+  async function generate(variant?: Brief['variant']) {
     if (state.loading) return
     const id = ++requestId
     state.suggestion = ''
     state.error = ''
     state.copyStatus = ''
     const brief: Brief = {
+      ...(variant ? { variant } : {}),
       mode: state.mode,
       goal: state.goal.trim(),
       limits: state.limits.trim(),
@@ -287,6 +288,12 @@ defineExpose({ invalidateDraft: controller.invalidateDraft })
         placeholder="生成后会显示在这里，可先修改再复制"
       ></textarea>
       <div class="flex flex-wrap items-center gap-2">
+        <div v-if="state.suggestion" class="flex flex-wrap items-center gap-2 text-xs" role="group" aria-label="换一种说法">
+          <span class="text-gray-500">重新生成：</span>
+          <button type="button" class="rounded border px-2 py-1" :disabled="state.loading" @click="controller.generate('concise')">更简短</button>
+          <button type="button" class="rounded border px-2 py-1" :disabled="state.loading" @click="controller.generate('gentle')">更委婉</button>
+          <button type="button" class="rounded border px-2 py-1" :disabled="state.loading" @click="controller.generate('clear')">更明确</button>
+        </div>
         <button
           type="button"
           class="cursor-pointer rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium transition-colors hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/10 dark:hover:bg-white/5"
