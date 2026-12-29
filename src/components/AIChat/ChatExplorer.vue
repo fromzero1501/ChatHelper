@@ -5,6 +5,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useToast } from '@/composables/useToast'
 import ConversationList from './chat/ConversationList.vue'
 import ChatMessage from './chat/ChatMessage.vue'
+import ConversationAssist from '../chat-helper/ConversationAssist.vue'
 import AIChatInput from './input/AIChatInput.vue'
 import AIThinkingIndicator from './chat/AIThinkingIndicator.vue'
 import ChatStatusBar from './chat/ChatStatusBar.vue'
@@ -639,6 +640,7 @@ watch(
           <!-- 输入框区域 -->
           <div class="px-4 pb-3">
             <div class="mx-auto max-w-3xl">
+              <ConversationAssist :session-id="props.sessionId" :conversation-id="currentAIChatId" />
               <p v-if="editNotice" role="status" class="mb-2 text-sm text-amber-600 dark:text-amber-400">
                 {{ t(`ai.chat.message.edit.${editNotice}`) }}
                 <button
