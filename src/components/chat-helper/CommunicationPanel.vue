@@ -55,6 +55,14 @@ export function createCommunicationPanelController(options: CommunicationPanelOp
     state.loading = false
   }
 
+  function invalidateDraft() {
+    requestId++
+    state.suggestion = ''
+    state.error = ''
+    state.copyStatus = ''
+    state.loading = false
+  }
+
   async function generate() {
     if (state.loading) return
     const id = ++requestId
@@ -116,7 +124,7 @@ export function createCommunicationPanelController(options: CommunicationPanelOp
     requestId += 1
   }
 
-  return { state, setScope, generate, copySuggestion, dispose }
+  return { state, invalidateDraft, setScope, generate, copySuggestion, dispose }
 }
 </script>
 
@@ -152,6 +160,17 @@ onBeforeUnmount(() => controller.dispose())
 function selectMode(mode: Mode) {
   state.mode = mode
 }
+
+const emit = defineEmits<{ edited: [limits: string] }>()
+watch(
+  () => [state.incoming, state.goal, state.mode, state.limits],
+  () => {
+    controller.invalidateDraft()
+    emit('edited', state.limits ?? '')
+  },
+  { flush: 'sync' }
+)
+defineExpose({ invalidateDraft: controller.invalidateDraft })
 </script>
 
 <template>

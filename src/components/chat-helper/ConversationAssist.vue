@@ -2,6 +2,9 @@
 import { computed, onBeforeUnmount, onDeactivated, ref, watch } from 'vue'
 import { createReplySession } from '../../services/chat-helper/reply'
 import CommunicationPanel from './CommunicationPanel.vue'
+import HistoryAssist from './HistoryAssist.vue'
+import { draftWithHistory } from '../../services/chat-helper/context-draft'
+import type { Brief } from '../../services/chat-helper/brief'
 
 const props = defineProps<{ sessionId: string; conversationId?: string | number | null }>()
 const scope = computed(() => JSON.stringify([props.sessionId, props.conversationId ?? null]))
@@ -12,7 +15,47 @@ const session = createReplySession(async (request) => {
   return completeDraft(request)
 })
 
+const history = ref<InstanceType<typeof HistoryAssist>>()
+const identity = ref(0)
+const limits = ref('')
+const panel = ref<InstanceType<typeof CommunicationPanel>>()
+let epoch = 0
+function invalidate() {
+  epoch++
+  session.reset()
+  panel.value?.invalidateDraft()
+}
+function changeIdentity() {
+  limits.value = ''
+  invalidate()
+  identity.value++
+}
+function edited(value: string) {
+  limits.value = value
+  epoch++
+  session.reset()
+}
+async function generate(brief: Brief) {
+  const ticket = epoch
+  let context
+  try { context = await history.value?.approved() } catch { throw new Error('历史记录已变化，请重新预览。') }
+  if (ticket !== epoch) throw new Error('会话已切换。')
+  if (brief.limits !== undefined && brief.limits.trim() !== limits.value.trim()) throw new Error('条件已变化，请重新生成。')
+  const draft = await session.generate(brief, context ? (value, signal) => draftWithHistory(value, signal, context) : undefined)
+  if (context) {
+    try {
+      const fresh = await history.value?.approved()
+      if (!fresh || ticket !== epoch) throw new Error()
+    } catch {
+      throw new Error('历史记录已变化，请重新预览。')
+    }
+  }
+  if (ticket !== epoch) throw new Error('条件已变化，请重新生成。')
+  return draft
+}
 function close() {
+  limits.value = ''
+  epoch++
   session.reset()
   open.value = false
 }
@@ -42,7 +85,8 @@ onDeactivated(close)
       <p class="px-3 pt-2 text-xs leading-5 text-gray-500 dark:text-gray-400">
         生成时会将对方消息和沟通目标提交给当前模型。私密限制仅在本机检查，不会自动发送回复。
       </p>
-      <CommunicationPanel :scope-id="scope" :generate="session.generate" />
+      <HistoryAssist ref="history" :session-id="props.sessionId" :limits="limits" @identity="changeIdentity" @invalidate="invalidate" />
+      <CommunicationPanel ref="panel" :key="identity" :scope-id="scope" :generate="generate" @edited="edited" />
     </section>
   </div>
 </template>

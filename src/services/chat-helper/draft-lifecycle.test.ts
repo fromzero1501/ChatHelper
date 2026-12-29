@@ -36,3 +36,32 @@ test('incoming claims cannot authorize a new payment commitment', async () => {
   const question = createReplySession(async () => '可以晚点付款吗？')
   assert.equal(await question.generate(input), '可以晚点付款吗？')
 })
+
+test('private limits apply to selected peer history before sending an analysis or reply', async () => {
+  const { selectHistory } = await import('./history.ts')
+  const { confirmSelection } = await import('./selection-context.ts')
+  const { draftWithHistory, observeSelected } = await import('./context-draft.ts')
+  const target = { sessionId: 'fixture', meId: 'self', otherId: 'peer' }
+  const selection = selectHistory({
+    ...target,
+    messages: ['价格降到8536元', '能决定吗'].map((content, index) => ({
+      sessionId: target.sessionId,
+      senderId: 'peer',
+      speaker: 'buyer',
+      timestamp: index + 1,
+      messageId: index + 1,
+      content,
+    })),
+  })
+  const context = confirmSelection({ status: 'ready', ...target, selection }, [1, 2], false)
+  const limits = '8536元'
+  let requests = 0
+  const complete = async () => {
+    requests++
+    return 'ok'
+  }
+  await assert.rejects(observeSelected(context, complete, new AbortController().signal, limits))
+  const session = createReplySession(complete)
+  await assert.rejects(session.generate({ ...input, limits }, (brief, signal) => draftWithHistory(brief, signal, context)))
+  assert.equal(requests, 0)
+})

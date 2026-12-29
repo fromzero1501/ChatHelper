@@ -54,13 +54,13 @@ export function createReplySession(complete: CompleteDraft) {
     current = undefined
     previous?.abort()
   }
-  async function generate(brief: Brief): Promise<string> {
+  async function generate(brief: Brief, prepare: typeof makeDraftRequest = makeDraftRequest): Promise<string> {
     reset()
     const own = new AbortController()
     current = own
     const limits = brief.limits?.trim() ?? ''
     try {
-      const request = makeDraftRequest(brief, own.signal)
+      const request = prepare(brief, own.signal)
       let response: string
       try {
         response = await complete(request)
