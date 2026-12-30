@@ -368,3 +368,19 @@ test('an older pending save cannot recreate a record deleted after it', async ()
     subtle.digest = originalDigest
   }
 })
+
+test('withdrawal before a pending save commits preserves the previous local correction', async () => {
+  const store = memoryStorage()
+  const vault = createReviewVault(store.storage)
+  const observation = observationFor(target)
+  await vault.save(target, decisionFor(target, 'correct', '先确认清单'))
+
+  let current = true
+  const pending = vault.save(target, decisionFor(target, 'reject'), () => current)
+  current = false
+  await pending
+  assert.deepEqual(await vault.load(target, observation), { action: 'correct', correction: '先确认清单' })
+
+  await vault.save(target, decisionFor(target, 'reject'), () => true)
+  assert.deepEqual(await vault.load(target, observation), { action: 'reject' })
+})

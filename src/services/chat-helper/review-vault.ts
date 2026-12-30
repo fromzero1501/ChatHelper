@@ -16,7 +16,7 @@ export type StoredReviewDecision =
 
 export interface ReviewVault {
   /** Callers must ask for confirmation in the UI before saving explicit handwritten correction text. */
-  save(target: ReviewVaultTarget, decision: ReviewDecision): Promise<void>
+  save(target: ReviewVaultTarget, decision: ReviewDecision, stillCurrent?: () => boolean): Promise<void>
   /** Reads one digest key. Only a missing record returns null; unreadable records reject. */
   load(target: ReviewVaultTarget, observation: Observation): Promise<StoredReviewDecision | null>
   /** Removes exactly one record by its digest key. */
@@ -213,10 +213,11 @@ function serialized<T>(storage: ReviewVaultStorage, task: () => Promise<T>): Pro
 
 export function createReviewVault(storage: ReviewVaultStorage): ReviewVault {
   return {
-    async save(target, decision) {
+    async save(target, decision, stillCurrent) {
       const { payload, raw } = saveSnapshot(target, decision)
       return serialized(storage, async () => {
         const key = await keyFor(payload)
+        if (stillCurrent && !stillCurrent()) return
         storage.setItem(key, raw)
       })
     },

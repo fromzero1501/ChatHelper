@@ -108,7 +108,11 @@ async function review(row: ReviewRow, decision: StoredReviewDecision | null) {
       if (!context || ticket !== revision || target !== snapshot.value) return
       const checked = bindObservations(target, rows.value, ids.value, [row.observation])
       if (!checked.length) throw new Error('Invalid evidence')
-      await vault?.save(reviewTarget(target), { ...profileScope(target), observation: row.observation, ...decision })
+      await vault?.save(
+        reviewTarget(target),
+        { ...profileScope(target), observation: row.observation, ...decision },
+        () => ticket === revision && target === snapshot.value
+      )
     } else {
       if (vault) {
         const result = await revokeStoredReview(vault, reviewTarget(target), row.observation, 'current', () => ticket === revision)
