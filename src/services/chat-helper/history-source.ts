@@ -34,6 +34,8 @@ export type SessionHistoryPreviewResult =
       meId: string
       otherId: string
       selection: HistorySelection
+      /** At least one sparse local window ended with unread rows. */
+      limited?: true
     }
   | {
       status: 'needs_selection'
@@ -226,6 +228,7 @@ export async function loadSessionHistoryPreview(
   }
 
   const keywords = requestKeywords(request.keywords)
+  let limited = false
   const previous: MessageRecord[] = []
   const disappeared = new Set<number>()
   const select = (recent: MessageRecord[], related: MessageRecord[]) => {
@@ -255,7 +258,11 @@ export async function loadSessionHistoryPreview(
     const { messages, total } = await read(size)
     ensureCurrent()
     const wider = Math.min(total, size * FETCH_FACTOR, 320)
-    if (messages.length < size || wider <= size || selected(messages) >= limit) return messages
+    if (selected(messages) >= limit) return messages
+    if (messages.length < size || wider <= size) {
+      if (messages.length < total) limited = true
+      return messages
+    }
 
     const next = await read(wider)
     ensureCurrent()
@@ -264,6 +271,7 @@ export async function loadSessionHistoryPreview(
       if (!ids.has(row.id)) disappeared.add(row.id)
       else previous.push(row)
     }
+    if (next.messages.length < next.total && selected(next.messages) < limit) limited = true
     return next.messages
   }
 
@@ -287,5 +295,6 @@ export async function loadSessionHistoryPreview(
     meId: identity.meId,
     otherId: identity.otherId,
     selection,
+    ...(limited ? { limited: true as const } : {}),
   }
 }

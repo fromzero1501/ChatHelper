@@ -238,7 +238,9 @@ async function previewLocal() {
     const result = await readPair()
     if (ticket !== revision) return
     snapshot.value = result
-    if (!result.selection.messages.length) error.value = '未找到双方可引用的消息。'
+    if (!result.selection.messages.length && !result.limited) {
+      error.value = '未找到双方可引用的消息。'
+    }
   } catch (cause) {
     if (ticket === revision) error.value = cause instanceof PastedConversationError ? cause.message : '预览失败，请核对双方身份后重试。'
   } finally { if (ticket === revision) pending.value = false }
@@ -386,6 +388,10 @@ async function analyze() {
       <button type="button" :disabled="reviewing" class="text-primary-600 disabled:opacity-50" @click="previewLocal">本机预览</button>
     </template>
     <template v-if="snapshot">
+      <p v-if="snapshot.limited" role="status" class="text-xs text-gray-600 dark:text-gray-300">
+        {{ rows.length ? '本次预览只覆盖部分记录。' : '本次查找范围内没有双方可引用的文字。' }}
+        还有更早的记录未检查，可换用更具体的关键词。
+      </p>
       <HistoryPreview :rows="rows" :selected-ids="ids" :busy="pending" @change="ids = [...$event]" />
       <details v-if="selected.length" class="rounded-lg border border-gray-200 p-2 dark:border-gray-700">
         <summary class="cursor-pointer text-sm font-medium">核对将发给模型的历史原话（{{ selected.length }} 条）</summary>

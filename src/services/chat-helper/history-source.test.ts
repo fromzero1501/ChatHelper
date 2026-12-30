@@ -257,6 +257,41 @@ test('rejects a stale refill before any further keyword reads', async () => {
   assert.equal(calls.search.length, 0)
 })
 
+test('distinguishes a capped preview from an exhausted search without reading more history', async () => {
+  for (const window of ['recent', 'related'] as const) {
+    for (const total of [16, 17]) {
+      const { services } = stubServices({
+        session: session(),
+        members: [member(1, 'owner-p', '我'), member(2, 'other-p', '对方')],
+      })
+      const sizes: number[] = []
+      const page = (limit = 100) => {
+        sizes.push(limit)
+        const messages = Array.from({ length: Math.min(total, limit) }, (_, i) =>
+          message(i + 1, 3, 'third-p', '旁人', i + 1, '确认数量')
+        )
+        return { messages, total }
+      }
+      services.messages.getAllRecentMessages = async (_id, _filter, limit) => page(limit)
+      services.messages.searchMessages = async (_id, _keywords, _filter, limit) => page(limit)
+      const result = await loadSessionHistoryPreview(
+        {
+          sessionId: SESSION_ID,
+          recentLimit: window === 'recent' ? 1 : 0,
+          relatedLimit: window === 'related' ? 1 : 0,
+          keywords: ['确认'],
+        },
+        services
+      )
+      assert.equal(result.status, 'ready')
+      if (result.status !== 'ready') return
+      assert.deepEqual(result.selection.messages, [])
+      assert.equal(Boolean(result.limited), total > 16)
+      assert.deepEqual(sizes, [4, 16])
+    }
+  }
+})
+
 test('only participant text survives recent and search, including conflicting recall records', async () => {
   const members = [member(1, 'owner-p', '阿明'), member(2, 'other-p', '阿明')]
   const mine = message(1, 1, 'owner-p', '阿明', 10, '确认时间')
