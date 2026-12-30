@@ -192,3 +192,32 @@ test('主动收起可取消，确认后才关闭；更换会话必须直接清�
   assert.equal(state.open, false)
   assert.equal(panel.counts().prompts, 2)
 })
+
+test('撤回选中的原话只保留改写过的手写文字，不保留证据或重复草稿', async () => {
+  const { state, click, counts, events } = mountHistory()
+  await click('选择会话记录')
+  state.ids = [1, 2]
+  const saved = { action: 'correct', correction: '本机已保存' }
+  state.observations = [
+    { editing: true, draft: '  保留手写原样  ', decision: saved },
+    { editing: true, draft: '  保留手写原样  ', decision: null },
+    { editing: true, draft: saved.correction, decision: saved },
+    { editing: true, draft: '   ', decision: null },
+    { editing: false, draft: '未编辑', decision: null },
+  ]
+  events.length = 0
+  state.withdrawMessage(1)
+  assert.deepEqual([...state.ids], [2])
+  assert.equal(state.observations.length, 0)
+  assert.deepEqual([...state.detachedDrafts], ['  保留手写原样  '])
+  assert.ok(events.includes('invalidate'))
+  state.withdrawMessage(2)
+  assert.equal(state.ids.length, 0)
+  assert.deepEqual([...state.detachedDrafts], ['  保留手写原样  '])
+  await click('粘贴双方对话 / 截图')
+  assert.equal(counts().prompts, 1)
+  assert.equal(state.source, 'session')
+  assert.deepEqual([...state.detachedDrafts], ['  保留手写原样  '])
+  await click('清除背景')
+  assert.equal(state.detachedDrafts.length, 0)
+})
