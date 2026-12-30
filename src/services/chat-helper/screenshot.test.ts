@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createLocalScreenshot, pastedImage, recognizeScreenshot, transcribeLines } from './screenshot.ts'
+import { createLocalScreenshot, pastedImage, mergeScreenshotLines, recognizeScreenshot, transcribeLines } from './screenshot.ts'
 import { parsePastedConversation } from './pasted-conversation.ts'
 
 const image = new File(['fixture'], 'test.png', { type: 'image/png' })
@@ -47,6 +47,18 @@ test('unsupported or invalid pictures never leave a stale preview', async () => 
   await assert.rejects(view.replace(new File(['bad'], 'bad.svg', { type: 'image/svg+xml' })))
   await assert.rejects(view.replace(image))
   assert.deepEqual(released, ['blob:fixture'])
+})
+
+test('joining visual lines keeps punctuation and requires a fresh choice for ambiguous speakers', () => {
+  const first = { side: '我', text: '清单： ' } as const
+  const next = { side: '我', text: '配件' } as const
+  assert.deepEqual(mergeScreenshotLines(first, next), { side: '我', text: '清单： 配件' })
+  const unsure = mergeScreenshotLines(first, { side: '', text: '配件' })
+  assert.equal(unsure.side, '')
+  assert.throws(() => transcribeLines([unsure]))
+  assert.throws(() => mergeScreenshotLines(first, { ...next, side: '对方' }))
+  assert.throws(() => mergeScreenshotLines(first, { ...next, text: ' ' }))
+  assert.equal(first.text, '清单： ')
 })
 
 test('detected text never guesses speakers or silently drops long conversations', async () => {

@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, ref } from 'vue'
 import {
   createLocalScreenshot,
   localTextDetector,
+  mergeScreenshotLines,
   pastedImage,
   recognizeScreenshot,
   transcribeLines,
@@ -58,6 +59,24 @@ async function recognize() {
     if (ticket === version) message.value = '本机识别未完成，请裁剪到 100 行以内或手动录入。'
   } finally {
     if (ticket === version) recognizing.value = false
+  }
+}
+
+function moveLine(index: number, delta: -1 | 1) {
+  const next = index + delta
+  if (index < 0 || index >= lines.value.length || next < 0 || next >= lines.value.length) return
+  const [line] = lines.value.splice(index, 1)
+  lines.value.splice(next, 0, line)
+}
+
+function joinPrevious(index: number) {
+  if (index < 1 || index >= lines.value.length) return
+  try {
+    const joined = mergeScreenshotLines(lines.value[index - 1], lines.value[index])
+    lines.value.splice(index - 1, 2, joined)
+    message.value = '已合并，请核对连接处的空格和标点。'
+  } catch {
+    message.value = '请检查两条原文是否为空，或发言人是否不同。'
   }
 }
 
@@ -144,6 +163,11 @@ defineExpose({ paste, clear })
           </select>
           <input v-model="line.text" :aria-label="`第 ${index + 1} 条原文`" placeholder="按截图填写一条原话" class="min-w-0 flex-1 rounded border bg-transparent px-2" />
           <button type="button" :aria-label="`移除第 ${index + 1} 条`" @click="lines.splice(index, 1)">移除</button>
+          <div v-if="lines.length > 1" class="flex w-full gap-3 text-xs text-primary-600 dark:text-primary-400">
+            <button type="button" :disabled="index === 0" class="disabled:opacity-40" :aria-label="`上移第 ${index + 1} 条`" @click="moveLine(index, -1)">上移</button>
+            <button type="button" :disabled="index === lines.length - 1" class="disabled:opacity-40" :aria-label="`下移第 ${index + 1} 条`" @click="moveLine(index, 1)">下移</button>
+            <button v-if="index > 0" type="button" :aria-label="`将第 ${index + 1} 条合并到上一条`" @click="joinPrevious(index)">合并到上一条</button>
+          </div>
         </div>
         <div class="flex flex-wrap gap-3 text-primary-600 dark:text-primary-400">
           <button type="button" @click="addLine">再录一条</button>

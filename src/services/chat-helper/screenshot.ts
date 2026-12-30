@@ -11,6 +11,16 @@ export function transcribeLines(lines: readonly ScreenshotLine[]): string {
   }).join('\n')
 }
 
+// Never infer a speaker when joining visual lines of a wrapped message.
+export function mergeScreenshotLines(first: ScreenshotLine, second: ScreenshotLine): ScreenshotLine {
+  if (first.side && second.side && first.side !== second.side) throw new Error('不同发言人的消息不能合并。')
+  if (!first.text.trim() || !second.text.trim()) throw new Error('请先填写两条原文。')
+  return {
+    side: first.side === second.side ? first.side : '',
+    text: first.text + second.text,
+  }
+}
+
 export function pastedImage(data: Pick<DataTransfer, 'files'> | null): File | undefined {
   return Array.from(data?.files ?? []).find((file) => file.type.startsWith('image/'))
 }
