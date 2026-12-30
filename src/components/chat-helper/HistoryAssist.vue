@@ -280,6 +280,15 @@ async function displayReviews(target: ReadyPreview, bound: readonly Observation[
   }
 }
 
+function discardReviews() {
+  if (!pendingReviews.value) return
+  // A local read can finish after the user discards this batch.
+  revision++
+  pending.value = false
+  pendingReviews.value = undefined
+  storageNotice.value = ''
+}
+
 async function retryReviews() {
   const bound = pendingReviews.value
   const target = snapshot.value
@@ -302,7 +311,7 @@ async function retryReviews() {
 }
 
 async function analyze() {
-  if (reviewing.value || otherCount.value < 2 || sharing.value.analysis.tooLarge || pending.value) return
+  if (pendingReviews.value || reviewing.value || otherCount.value < 2 || sharing.value.analysis.tooLarge || pending.value) return
   invalidate()
   const ticket = revision
   const controller = new AbortController()
@@ -404,7 +413,7 @@ async function analyze() {
         </div>
         <p class="text-gray-500 dark:text-gray-400">原文中的姓名、账号等个人信息不会自动删除。</p>
       </section>
-      <button type="button" :disabled="reviewing || pending || sharing.analysis.tooLarge || otherCount < 2" class="text-primary-600 disabled:opacity-50" @click="analyze">分析对方的 {{ otherCount }} 条发言（至少两条）</button>
+      <button v-if="!pendingReviews" type="button" :disabled="reviewing || pending || sharing.analysis.tooLarge || otherCount < 2" class="text-primary-600 disabled:opacity-50" @click="analyze">分析对方的 {{ otherCount }} 条发言（至少两条）</button>
       <button v-if="pending && snapshot && !pendingReviews" type="button" class="ml-3 rounded border px-2 py-1 text-xs" @click="stopAnalysis">停止分析</button>
       <p v-if="storageNotice" role="status">{{ storageNotice }}</p>
       <button
@@ -415,6 +424,14 @@ async function analyze() {
         @click="retryReviews"
       >
         {{ pending ? '正在核对原话…' : '仅重试读取本机纠错' }}
+      </button>
+      <button
+        v-if="pendingReviews"
+        type="button"
+        class="ml-3 rounded border px-2 py-1 text-xs"
+        @click="discardReviews"
+      >
+        放弃本次分析结果
       </button>
       <p v-if="reviewing" role="status" class="text-xs text-gray-600 dark:text-gray-300">
         {{ saving ? '正在处理本机决定…' : '请先保存或取消手写更正，再重新预览或分析。' }}
