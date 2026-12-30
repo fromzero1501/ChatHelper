@@ -5,9 +5,23 @@ function fold(text: string): string {
   return text.normalize('NFKC').toLowerCase().replace(ignoreSeparators, '')
 }
 
+// Keep grouped prices intact when splitting a list into private phrases.
+function normalizePrices(text: string): string {
+  return text
+    .normalize('NFKC')
+    .replace(/[\u200b-\u200d\u2060]/gu, '')
+    .replace(/(?<![\d.])\d{1,3}(?:[, \t]+\d{3}(?!\d))+/gu, (price) => price.replace(/[, \t]/gu, ''))
+}
+
 function amounts(text: string): string[] {
-  const digits = text.normalize('NFKC').replace(/(?<=\d)[,，\s\u200b-\u200d\u2060]+(?=\d)/gu, '')
-  return digits.match(/\d+(?:\.\d+)?/gu) ?? []
+  const normalized = normalizePrices(text)
+  const listed = normalized.match(/\d+(?:\.\d+)?/gu) ?? []
+  if (listed.length < 2) return listed
+
+  // Also check split digits, but stop at the decimal fraction. Joining two
+  // decimal prices first would turn the second fraction into a standalone amount.
+  const joined = normalized.match(/\d+(?:[,\s]+\d+)+(?:\.\d+)?|\d+(?:\.\d+)?/gu) ?? []
+  return [...listed, ...joined.map((price) => price.replace(/[,\s]/gu, ''))]
 }
 
 function canonicalAmount(value: string): string {
@@ -23,7 +37,7 @@ export function overlapsPrivate(text: string, limits: string): boolean {
   const output = fold(text)
   if (!output) return false
   const lines = limits.split(/\r\n|[\r\n\u2028\u2029]/u)
-  for (const part of lines.flatMap((line) => line.split(/[，,。；;、]/u))) {
+  for (const part of lines.flatMap((line) => normalizePrices(line).split(/[,。;、]/u))) {
     const literal = part.trim().replace(
       /^(?:请勿|不要|不能|不许|别|不)(?:对外|主动)?(?:透露|告诉对方|提及|说出|说|提|公开|泄露)[：:\s]*/u,
       ''

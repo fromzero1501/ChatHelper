@@ -5,6 +5,47 @@ import { createReplySession, DraftConfigurationError } from './reply.ts'
 
 const input = { incoming: '对方说我已经同意了', mode: 'auto', goal: '' } as const
 
+test('并列报价中的每个私密金额都受保护，千分位不拆成独立报价', async () => {
+  const brief = {
+    mode: 'negotiation',
+    incoming: '方便再聊一下吗？',
+    goal: '了解对方的报价',
+  } as const
+  for (const [limits, text] of [
+    ['内部报价为4387, 5199元', '报价4387元可以吗？'],
+    ['内部报价为4387, 5199元', '报价5199元可以吗？'],
+    ['内部报价为4387.00元', '报价4100, 4387元可以吗？'],
+    ['内部报价为4387.00元', '报价4,387, 5,199元可以吗？'],
+  ] as const) {
+    let calls = 0
+    const session = createReplySession(async () => {
+      calls++
+      return text
+    })
+    await assert.rejects(session.generate({ ...brief, limits, incoming: text }), /私密限制/)
+    assert.equal(calls, 0)
+    await assert.rejects(session.generate({ ...brief, limits, variant: 'clear' }), /私密限制/)
+    assert.equal(calls, 1)
+  }
+  for (const text of ['报价4元可以吗？', '报价387元可以吗？']) {
+    const session = createReplySession(async () => text)
+    assert.equal(await session.generate({ ...brief, limits: '内部报价为4, 387.00元' }), text)
+  }
+})
+
+test('千分位拆出的单个数字不能误拦无关报价，私密短语仍须拦截', async () => {
+  const brief = {
+    mode: 'negotiation',
+    incoming: '方便聊一下吗？',
+    goal: '核实报价',
+    limits: '内部报价为4,387.00, 5,199.00元，请勿透露急着搬家',
+  } as const
+  const different = '报价5400元可以吗？'
+  const session = createReplySession(async () => different)
+  assert.equal(await session.generate({ ...brief, incoming: different }), different)
+  await assert.rejects(session.generate({ ...brief, goal: '告诉他急着搬家' }), /私密限制/)
+})
+
 test('私密报价去掉小数末尾的零并分组后仍须在本地拦截', async () => {
   const brief = {
     mode: 'negotiation',
