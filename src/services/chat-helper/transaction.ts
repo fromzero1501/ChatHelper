@@ -165,7 +165,7 @@ export function reviewDraftPrice(
   // Multiple figures, fees, ranges and unit prices cannot be compared as a single total.
   if (/[零〇一二三四五六七八九十百千亿两半几数]+(?:元|块|圆)|[约余多折起至]|以上|以下|至少|最多|超过|不到|左右|大概|另加|运费|邮费|定金|订金|尾款|补差|分期|每|单价|含税|不含|外币|美元|美金|日元|韩元|欧元|港元|加元|澳元|新台币|港币|英镑|[$€£%+~–—负-]/u.test(value)) return 'manual_review'
   // Additional fees, mixed currencies and quantities are not a single comparable total.
-  if (/(?:另(?:计|付|收|算|议)|余款|尾款|手续费|包装费|服务费|税费|运费|差价|首付|首款|分批|分次|押金|预付|预售|订金|按件|每件|美元|欧元|日元|港币|港元|美金|英镑|外币|USD|JPY|EUR|GBP|HKD|CAD|AUD|USDT)/iu.test(value)) {
+  if (/(?:另(?:计|付|收|算|议)|余款|尾款|到付|邮资|加急费|安装费|上楼费|手续费|包装费|服务费|税费|运费|差价|首付|首款|分批|分次|押金|预付|预售|订金|按件|每件|美元|欧元|日元|港币|港元|美金|英镑|外币|USD|JPY|EUR|GBP|HKD|CAD|AUD|USDT)/iu.test(value)) {
     return 'manual_review'
   }
   if (/[零〇一二三四五六七八九十百千万亿两半几数]+(?:[千百十万亿])(?:元|圆|块)/u.test(value)) return 'manual_review'
@@ -178,7 +178,10 @@ export function reviewDraftPrice(
   if (/[.,]$/u.test(before) || /^[.,][0-9]/u.test(after)) return 'manual_review'
   const prefix = /(?:人民币|¥)$/u.test(before)
   const suffix = /^(万)?(?:元|块|圆)(?![万亿每]|[/])/u.exec(after)
-  if (suffix && /^\s*(?:[/／]|(?:一|每)(?:公斤|小时|分钟|个|套|件|份|箱|台|斤|单|月|年|次|晚|人|米|包|组|张|条|只|袋|瓶|批|天))/u.test(after.slice(suffix[0].length))) {
+  // A quantity can precede or follow the amount, even when only one digit string is present.
+  const tail = after.slice(suffix?.[0].length ?? 0).trimStart()
+  const unitBefore = /一(?!共|口价)\s*\p{Script=Han}\s*(?:人民币|¥)?$/u.test(before)
+  if (unitBefore || /^(?:\/|一(?!口价)\s*\p{Script=Han})/u.test(tail)) {
     return 'manual_review'
   }
   if (!suffix && (!prefix || (after && !/^[,。!？?;；、)）]/u.test(after)))) return 'manual_review'

@@ -131,6 +131,11 @@ test('fees, unit prices and different currencies must not receive a total-price 
     '一共80元，另收包装费',
     '80元人民币，邮费另算',
     '80元一件',
+    '报价80元一盒，共两盒',
+    '80元 一 捆',
+    '一盒80元，共两盒',
+    '80元，快递到付',
+    '80元，邮资自理',
   ]
   for (const draft of ambiguous) {
     assert.equal(reviewDraftPrice(draft, 'buy', '100'), 'manual_review', draft)
@@ -139,4 +144,8 @@ test('fees, unit prices and different currencies must not receive a total-price 
   assert.equal(reviewDraftPrice('报价0.8万元', 'sell', '9000'), 'below_floor')
   assert.equal(reviewDraftPrice('价格是1.2万元。', 'buy', '12000'), 'amount_in_range')
   assert.equal(reviewDraftPrice('80元包邮', 'buy', '90'), 'amount_in_range')
+  for (const draft of ['一共80元', '80元一口价', '总价80元，可以吗？']) {
+    assert.equal(reviewDraftPrice(draft, 'buy', '90'), 'amount_in_range', draft)
+    assert.equal(reviewDraftPrice(draft, 'sell', '100'), 'below_floor', draft)
+  }
 })

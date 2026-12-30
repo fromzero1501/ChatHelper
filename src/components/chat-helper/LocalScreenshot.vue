@@ -14,7 +14,7 @@ import {
   type ScreenshotLine,
 } from '../../services/chat-helper/screenshot'
 
-const emit = defineEmits<{ append: [text: string]; invalidate: [] }>()
+const emit = defineEmits<{ append: [text: string] }>()
 const preview = ref('')
 const message = ref('')
 const loading = ref(false)
@@ -163,7 +163,6 @@ async function replaceImage(file: File) {
     lines.value = []
     preview.value = url
     addLine()
-    emit('invalidate')
   } catch (error) {
     if (ticket === version) {
       const reason = error instanceof Error ? error.message : '请选择其他图片。'
