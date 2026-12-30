@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { Observation } from './profile'
 import type { ReviewDecision } from './profile-review'
-import { createReviewVault, revokeStoredReview, type ReviewVaultStorage, type ReviewVaultTarget } from './review-vault.ts'
+import { createReviewVault, loadStoredReviews, revokeStoredReview, type ReviewVaultStorage, type ReviewVaultTarget } from './review-vault.ts'
 
 function memoryStorage() {
   const data = new Map<string, string>()
@@ -56,6 +56,28 @@ function decisionFor(
 }
 
 const target: ReviewVaultTarget = { sessionId: 'chat-a', meId: 1, otherId: 2 }
+
+test('an older review can be removed without first undoing a current correction', async () => {
+  const { storage, data } = memoryStorage()
+  const vault = createReviewVault(storage)
+  const observation = observationFor(target)
+  const originals = new Map(observation.citations.map((c) => [c.messageId, c.quote] as const))
+  const current = { ...target, originals }
+  const load = () => loadStoredReviews(vault, current, observation)
+  await vault.save(target, decisionFor(target, 'reject'))
+  const [legacyKey] = data.keys()
+  const correction = '仅核对规格'
+  await vault.save(current, decisionFor(target, 'correct', correction))
+  const decision = { action: 'correct', correction }
+  assert.deepEqual(await load(), { decision, legacyDecision: { action: 'reject' } })
+  await revokeStoredReview(vault, current, observation, 'legacy')
+  assert.deepEqual(await load(), { decision, legacyDecision: null })
+  assert.ok(legacyKey)
+  data.set(legacyKey, '{')
+  assert.deepEqual(await load(), { decision, legacyDecision: null })
+  await vault.delete(current, observation)
+  await assert.rejects(load())
+})
 
 test('undo reveals only the matching older review and never removes a newer correction', async () => {
   const { storage, data } = memoryStorage()

@@ -23,6 +23,24 @@ export interface ReviewVault {
   delete(target: ReviewVaultTarget, observation: Observation): Promise<void>
 }
 
+/** Excerpt-only decisions remain removable, but never substitute for a full-text match. */
+export async function loadStoredReviews(
+  vault: ReviewVault,
+  target: ReviewVaultTarget & { originals: ReadonlyMap<number, string> },
+  observation: Observation
+): Promise<{ decision: StoredReviewDecision | null; legacyDecision: StoredReviewDecision | null }> {
+  const { sessionId, meId, otherId } = target
+  const decision = await vault.load(target, observation)
+  try {
+    const legacyDecision = await vault.load({ sessionId, meId, otherId }, observation)
+    return { decision, legacyDecision }
+  } catch (cause) {
+    // A damaged older entry must not hide an independently verified correction.
+    if (!decision) throw cause
+    return { decision, legacyDecision: null }
+  }
+}
+
 /** A failed deletion rejects. A failed lookup after deletion must not imply the decision still exists. */
 export async function revokeStoredReview(
   vault: ReviewVault,
