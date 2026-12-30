@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { reviewMessages } from './review-messages'
 import { useDataService, useMessageService } from '@/services'
 import { loadSessionHistoryPreview } from '../../services/chat-helper/history-source'
 import { confirmSelection, refreshSelection, type ReadyPreview } from '../../services/chat-helper/selection-context'
@@ -27,6 +29,7 @@ import type { Observation } from '../../services/chat-helper/profile'
 import HistoryPreview from './HistoryPreview.vue'
 import LocalScreenshot from './LocalScreenshot.vue'
 
+const { t: reviewText } = useI18n({ useScope: 'local', messages: reviewMessages })
 const props = defineProps<{ sessionId: string; limits: string }>()
 const emit = defineEmits<{ invalidate: []; identity: [] }>()
 const services = { data: useDataService(), messages: useMessageService() }
@@ -81,7 +84,7 @@ async function revokeLegacyReview(row: ReviewRow) {
     await revokeStoredReview(vault, reviewTarget(target), row.observation, 'legacy')
     if (ticket === revision) row.legacyDecision = null
   } catch {
-    if (ticket === revision) error.value = '未能撤销旧决定，请检查本机存储后重试。'
+    if (ticket === revision) error.value = reviewText('oldFailure')
   } finally {
     if (ticket === revision) saving.value = false
   }
@@ -97,7 +100,7 @@ async function review(row: ReviewRow, decision: StoredReviewDecision | null) {
   try {
     const vault = localVault()
     if (source.value === 'session' && !vault) {
-      error.value = '本机存储不可用，未更改之前的决定。'
+      error.value = reviewText('unavailable')
       return
     }
     if (decision) {
@@ -111,7 +114,7 @@ async function review(row: ReviewRow, decision: StoredReviewDecision | null) {
         const result = await revokeStoredReview(vault, reviewTarget(target), row.observation, 'current', () => ticket === revision)
         if (ticket !== revision) return
         row.legacyDecision = result.legacyDecision
-        if (result.lookupFailed) error.value = '已撤销当前决定，但未能读取旧决定。请检查本机存储后重试。'
+        if (result.lookupFailed) error.value = reviewText('lookupFailure')
       }
     }
     if (ticket !== revision) return
@@ -122,7 +125,7 @@ async function review(row: ReviewRow, decision: StoredReviewDecision | null) {
       row.draft = ''
     }
   } catch {
-    if (ticket === revision) error.value = '未能更改决定，请重新核对原文和本机存储。'
+    if (ticket === revision) error.value = reviewText('changeFailure')
   } finally {
     if (ticket === revision) saving.value = false
   }
@@ -591,16 +594,16 @@ async function analyze() {
         {{ source === 'session' ? '否定和手写更正仅保存在本机，按相同原文匹配，不发给模型。' : '粘贴记录没有固定联系人，纠错只在本次分析中有效。' }}
       </p>
       <article v-for="(row, index) in observations" :key="index" class="space-y-2 rounded-lg bg-gray-50 p-3 dark:bg-white/5">
-        <p v-if="row.decision?.action === 'reject'" class="text-gray-500">已否定这条推测</p>
-        <p v-else-if="row.decision?.action === 'correct'" class="whitespace-pre-wrap break-words"><strong>我的更正：</strong>{{ row.decision.correction }}</p>
+        <p v-if="row.decision?.action === 'reject'" class="text-gray-500">{{ reviewText('dismissed') }}</p>
+        <p v-else-if="row.decision?.action === 'correct'" class="whitespace-pre-wrap break-words"><strong>{{ reviewText('mine') }}</strong>{{ row.decision.correction }}</p>
         <p v-else class="break-words"><strong>沟通倾向推测：</strong>{{ row.observation.summary }}</p>
         <details v-if="row.legacyDecision" class="text-xs text-gray-600 dark:text-gray-300">
-          <summary class="cursor-pointer">有一条旧决定，未自动应用</summary>
-          <p>旧记录只匹配到摘录，无法确认完整原文是否相同。请核对原话后再决定。</p>
-          <p v-if="row.legacyDecision.action === 'correct'" class="whitespace-pre-wrap break-words">旧更正：{{ row.legacyDecision.correction }}</p>
-          <p v-else>旧决定：否定推测</p>
+          <summary class="cursor-pointer">{{ reviewText('older') }}</summary>
+          <p>{{ reviewText('context') }}</p>
+          <p v-if="row.legacyDecision.action === 'correct'" class="whitespace-pre-wrap break-words">{{ reviewText('correction') }}{{ row.legacyDecision.correction }}</p>
+          <p v-else>{{ reviewText('rejected') }}</p>
           <button type="button" :disabled="saving" class="mt-2 text-primary-600 dark:text-primary-400" @click="revokeLegacyReview(row)">
-            撤销旧决定
+            {{ reviewText('undoOlder') }}
           </button>
         </details>
         <details>
@@ -623,7 +626,7 @@ async function analyze() {
         <div v-else class="flex gap-4 text-xs text-primary-600">
           <button v-if="!row.decision" type="button" :disabled="saving" @click="review(row, { action: 'reject' })">否定推测</button>
           <button type="button" :disabled="saving" @click="row.draft = row.decision?.action === 'correct' ? row.decision.correction : ''; row.editing = true">手写更正</button>
-          <button v-if="row.decision" type="button" :disabled="saving" @click="review(row, null)">撤销决定</button>
+          <button v-if="row.decision" type="button" :disabled="saving" @click="review(row, null)">{{ reviewText('undo') }}</button>
         </div>
       </article>
     </template>
