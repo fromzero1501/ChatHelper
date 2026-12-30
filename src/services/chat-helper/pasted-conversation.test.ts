@@ -19,6 +19,24 @@ function captureError(run: () => unknown): PastedConversationError {
   assert.fail('expected PastedConversationError')
 }
 
+test('keeps speakers separate across pasted Unicode line and paragraph breaks', () => {
+  const text = '对方：合成甲\u2028我：仅本人字样\u2029\r\n对方：合成乙'
+  const input = parsePastedConversation(text, 'fixture')
+  const rows = input.messages.map(({ messageId, senderId, content }) => [messageId, senderId, content])
+  assert.deepEqual(rows, [
+    [1, input.otherId, '合成甲'],
+    [2, input.meId, '仅本人字样'],
+    [4, input.otherId, '合成乙'],
+  ])
+  try {
+    parsePastedConversation('对方：合成甲\u2029未标注身份', 'fixture')
+    throw new Error('An unlabeled line must not inherit the previous speaker')
+  } catch (error) {
+    if (!(error instanceof PastedConversationError)) throw error
+    assert.deepEqual(error.lineNumbers, [2])
+  }
+})
+
 test('parses prefixed lines and keeps text after the colon intact', () => {
   const result = parsePastedConversation('我： 你好：明天见 \n对方：收到，没问题', 's-1')
   assert.deepEqual(result, {

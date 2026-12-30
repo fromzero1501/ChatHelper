@@ -39,7 +39,7 @@ export function parsePastedConversation(text: string, sessionId: string): Histor
     throw new PastedConversationError('too_long', [], `Pasted conversation exceeds ${MAX_PASTED_CHARS} characters`)
   }
 
-  const lines = text.split(/\r\n|\n|\r/)
+  const lines = text.split(/\r\n|[\r\n\u2028\u2029]/u)
   if (lines.length > 1 && lines[lines.length - 1] === '') lines.pop()
   if (lines.length > MAX_PASTED_LINES) {
     throw new PastedConversationError('too_many_lines', [], `Pasted conversation exceeds ${MAX_PASTED_LINES} lines`)
