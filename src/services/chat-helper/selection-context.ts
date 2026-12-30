@@ -2,7 +2,7 @@
 import type { ApprovedContext } from './context-draft'
 import type { SessionHistoryPreviewResult } from './history-source'
 import type { HistorySelectionInput } from './history'
-import { approvedExcerpts } from './preview'
+import { approvedExcerpts, hasInlineQuote } from './preview'
 
 export type ReadyPreview = Extract<SessionHistoryPreviewResult, { status: 'ready' }>
 
@@ -32,6 +32,16 @@ export function confirmSelection(preview: ReadyPreview, ids: readonly number[], 
   return { input, consent, useStyle: useStyle && !input.manualEntry }
 }
 
+function sameStyleSamples(before: HistorySelectionInput, after: HistorySelectionInput): boolean {
+  if (before.manualEntry || after.manualEntry) return false
+  // Compare only sent samples used by the preview. Selected quotes are checked separately.
+  const samples = (source: HistorySelectionInput) =>
+    source.messages
+      .filter((row) => String(row.senderId) === String(source.meId) && !hasInlineQuote(row.content ?? ''))
+      .map((row) => [row.sessionId, row.messageId, row.timestamp, row.content])
+  return JSON.stringify(samples(before)) === JSON.stringify(samples(after))
+}
+
 export function refreshSelection(previous: ApprovedContext, latest: SessionHistoryPreviewResult): ApprovedContext {
   if (
     latest.status !== 'ready' || latest.sessionId !== previous.consent.sessionId ||
@@ -43,15 +53,8 @@ export function refreshSelection(previous: ApprovedContext, latest: SessionHisto
   if (approvedExcerpts(input, previous.consent).length !== previous.consent.approved.length) {
     throw new Error('聊天记录已更新，请重新选择。')
   }
-  // Style hints were previewed from this exact snapshot, not from future unselected messages.
-  // Revalidate the selected quotes against current data, but never expand the approved input.
-  if (previous.useStyle) {
-    const ownRows = (source: HistorySelectionInput) => source.messages
-      .filter((row) => String(row.senderId) === String(source.meId))
-      .map((row) => [row.sessionId, row.messageId, row.timestamp, row.content])
-    if (JSON.stringify(ownRows(previous.input)) !== JSON.stringify(ownRows(input))) {
-      throw new Error('本人发言已更新，请重新预览表达习惯。')
-    }
+  if (previous.useStyle && !sameStyleSamples(previous.input, input)) {
+    throw new Error('本人发言已更新，请重新预览表达习惯。')
   }
   return previous
 }
@@ -73,6 +76,7 @@ export async function canCopySelection(
     if (a.approved.length !== b.approved.length) return false
     const selected = new Set(b.approved.map((row) => row.messageId))
     if (selected.size !== a.approved.length || a.approved.some((row) => !selected.has(row.messageId))) return false
+    if (expected.useStyle && !sameStyleSamples(expected.input, current.input)) return false
     const before = approvedExcerpts(expected.input, a)
     const after = approvedExcerpts(current.input, b)
     return before.length === a.approved.length && JSON.stringify(before) === JSON.stringify(after)

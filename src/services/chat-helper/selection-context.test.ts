@@ -55,6 +55,35 @@ test('a late change to unselected personal messages cannot silently change appro
   assert.doesNotThrow(() => refreshSelection(withStyle, shown))
 })
 
+test('style checks ignore unselected quotes but still protect sent samples and selected text', async () => {
+  function preview(last: string, manualEntry = false): ReadyPreview {
+    const messages = ['一', '二', '三', '四', '五', last].map((content, i) => ({
+      sessionId: scope.sessionId,
+      senderId: scope.meId,
+      speaker: '本人',
+      messageId: i + 1,
+      timestamp: i + 1,
+      content,
+    }))
+    const selection = selectHistory({ ...scope, messages, ...(manualEntry ? { manualEntry: true as const } : {}) })
+    return { status: 'ready', ...scope, selection }
+  }
+  const original = preview('> 旧引用\n本人回复')
+  const edited = preview('> 新引用\n本人回复')
+  const sent = preview('本人新发言')
+  const style = confirmSelection(original, [], true)
+  const copyWith = (next: ReadyPreview) =>
+    canCopySelection(style, async () => confirmSelection(next, [], true), () => true)
+  assert.equal(refreshSelection(style, edited), style)
+  assert.equal(await copyWith(edited), true)
+  assert.throws(() => refreshSelection(confirmSelection(original, [6], true), edited))
+  assert.throws(() => refreshSelection(style, sent))
+  assert.equal(await copyWith(sent), false)
+  const manual = preview('> 旧引用\n本人回复', true)
+  assert.throws(() => refreshSelection(style, manual))
+  assert.equal(await copyWith(manual), false)
+})
+
 test('copy rejects edited or missing sources and a contact switch during the read', async () => {
   const original = confirmSelection(create(), [11], false)
   const current = () => true
