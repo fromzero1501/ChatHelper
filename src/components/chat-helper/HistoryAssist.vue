@@ -39,6 +39,7 @@ interface ReviewRow {
 }
 const observations = ref<ReviewRow[]>([])
 const saving = ref(false)
+const reviewing = computed(() => saving.value || observations.value.some((row) => row.editing))
 const storageNotice = ref('')
 
 function localVault() {
@@ -219,6 +220,7 @@ async function readPair(): Promise<ReadyPreview> {
   return result
 }
 async function previewLocal() {
+  if (reviewing.value) return
   clearPreview()
   const ticket = revision
   pending.value = true
@@ -249,7 +251,7 @@ function stopAnalysis() {
 }
 
 async function analyze() {
-  if (otherCount.value < 2 || sharing.value.analysis.tooLarge || pending.value) return
+  if (reviewing.value || otherCount.value < 2 || sharing.value.analysis.tooLarge || pending.value) return
   invalidate()
   const ticket = revision
   const controller = new AbortController()
@@ -269,14 +271,23 @@ async function analyze() {
     const bound = bindObservations(target, rows.value, ids.value, result)
     const vault = localVault()
     if (source.value === 'session' && !vault) {
-      storageNotice.value = '本机存储不可用，未读取历史纠错。'
+      storageNotice.value = '无法读取本机纠错，已隐藏本次推测。请检查本机存储后重试。'
+      return
     }
-    const reviewed = await Promise.all(bound.map(async (observation) => ({
-      observation,
-      decision: vault ? await vault.load(target, observation) : null,
-      editing: false,
-      draft: '',
-    })))
+    let reviewed: ReviewRow[]
+    try {
+      reviewed = await Promise.all(
+        bound.map(async (observation) => ({
+          observation,
+          decision: vault ? await vault.load(target, observation) : null,
+          editing: false,
+          draft: '',
+        }))
+      )
+    } catch {
+      if (ticket === revision) storageNotice.value = '无法读取本机纠错，已隐藏本次推测。请检查本机存储后重试。'
+      return
+    }
     if (ticket !== revision) return
     observations.value = reviewed
     if (!reviewed.length) error.value = '没有可由两条不同原文支持的观察。'
@@ -316,12 +327,12 @@ async function analyze() {
       <p v-if="historyKeyword.trim()" class="text-xs text-gray-500 dark:text-gray-400">
         预览会同时列出最近发言和最多 10 条相关原文。关键词仅用于检索，不单独发给模型。
       </p>
-      <HistoryScopePicker v-model:me-id="meId" v-model:other-id="otherId" :members="members" :busy="pending || loadingMembers" :selected-count="ids.length" @preview="previewLocal" />
+      <HistoryScopePicker v-model:me-id="meId" v-model:other-id="otherId" :members="members" :busy="pending || loadingMembers || reviewing" :selected-count="ids.length" @preview="previewLocal" />
     </template>
     <template v-if="source === 'paste'">
       <LocalScreenshot ref="screenshot" @invalidate="clearPreview" @append="appendTranscript" />
       <textarea @paste="screenshot?.paste($event)" v-model="pasted" class="w-full rounded-lg border p-2 dark:bg-transparent" rows="4" aria-label="双方对话" placeholder="每行以 我： 或 对方： 开头，预览最近 100 条" />
-      <button type="button" class="text-primary-600" @click="previewLocal">本机预览</button>
+      <button type="button" :disabled="reviewing" class="text-primary-600 disabled:opacity-50" @click="previewLocal">本机预览</button>
     </template>
     <template v-if="snapshot">
       <HistoryPreview :rows="rows" :selected-ids="ids" :busy="pending" @change="ids = [...$event]" />
@@ -359,9 +370,12 @@ async function analyze() {
         </div>
         <p class="text-gray-500 dark:text-gray-400">原文中的姓名、账号等个人信息不会自动删除。</p>
       </section>
-      <button type="button" :disabled="pending || sharing.analysis.tooLarge || otherCount < 2" class="text-primary-600 disabled:opacity-50" @click="analyze">分析对方的 {{ otherCount }} 条发言（至少两条）</button>
+      <button type="button" :disabled="reviewing || pending || sharing.analysis.tooLarge || otherCount < 2" class="text-primary-600 disabled:opacity-50" @click="analyze">分析对方的 {{ otherCount }} 条发言（至少两条）</button>
       <button v-if="pending && snapshot" type="button" class="ml-3 rounded border px-2 py-1 text-xs" @click="stopAnalysis">停止分析</button>
       <p v-if="storageNotice" role="status">{{ storageNotice }}</p>
+      <p v-if="reviewing" role="status" class="text-xs text-gray-600 dark:text-gray-300">
+        {{ saving ? '正在处理本机决定…' : '请先保存或取消手写更正，再重新预览或分析。' }}
+      </p>
       <p v-if="observations.length" class="text-xs text-gray-500">
         {{ source === 'session' ? '否定和手写更正仅保存在本机，按相同原文匹配，不发给模型。' : '粘贴记录没有固定联系人，纠错只在本次分析中有效。' }}
       </p>
