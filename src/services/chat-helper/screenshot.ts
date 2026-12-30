@@ -2,8 +2,14 @@
 
 export type ScreenshotLine = { text: string; side: '' | '我' | '对方' }
 
+const MAX_SCREENSHOT_LINES = 100
+const MAX_SCREENSHOT_CHARS = 12000
+
 export function transcribeLines(lines: readonly ScreenshotLine[]): string {
   if (!lines.length) throw new Error('请先录入对话。')
+  if (lines.length > MAX_SCREENSHOT_LINES || lines.reduce((total, line) => total + line.text.length, 0) > MAX_SCREENSHOT_CHARS) {
+    throw new Error('截图文字最多 100 行、12000 字，请分批添加。')
+  }
   return lines.map(({ side, text }) => {
     if (side !== '我' && side !== '对方') throw new Error('请逐行确认发言人。')
     if (!text.trim() || /[\r\n\u2028\u2029]/u.test(text)) throw new Error('每行只填写一条非空消息。')
@@ -86,7 +92,7 @@ export function splitTranscript(blocks: readonly { rawValue: string }[]): Screen
     for (const text of block.rawValue.split(/\r\n|[\r\n\u2028\u2029]/u)) {
       if (!text.trim()) continue
       length += text.length
-      if (result.length >= 100 || length > 12000) throw new Error('Crop the screenshot first')
+      if (result.length >= 100 || length > MAX_SCREENSHOT_CHARS) throw new Error('Crop the screenshot first')
       result.push({ text, side: '' })
     }
   }
