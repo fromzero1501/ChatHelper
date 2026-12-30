@@ -57,6 +57,32 @@ function decisionFor(
 
 const target: ReviewVaultTarget = { sessionId: 'chat-a', meId: 1, otherId: 2 }
 
+test('same excerpts in edited messages never inherit decisions for different originals', async () => {
+  const { storage, data } = memoryStorage()
+  const vault = createReviewVault(storage)
+  const observation = observationFor(target)
+  const originals = new Map<number, string>()
+  for (const c of observation.citations) originals.set(c.messageId, `请核实：${c.quote}`)
+  const current = { ...target, originals }
+  await vault.save(target, decisionFor(target, 'reject'))
+  assert.equal(await vault.load(current, observation), null)
+  await vault.save(current, decisionFor(target, 'correct', '只核对规格'))
+  const edited = { ...target, originals: new Map(originals) }
+  edited.originals.set(11, '不用核实：先发清单我看看')
+  assert.equal(await vault.load(edited, observation), null)
+  await vault.save(edited, decisionFor(target, 'reject'))
+  await vault.delete(edited, observation)
+  const reordered = { ...observation, citations: [...observation.citations].reverse() }
+  assert.deepEqual(await vault.load(current, reordered), { action: 'correct', correction: '只核对规格' })
+  assert.deepEqual(await vault.load(target, observation), { action: 'reject' })
+  edited.originals.delete(11)
+  await assert.rejects(vault.load(edited, observation))
+  edited.originals.set(11, '无关内容')
+  await assert.rejects(vault.save(edited, decisionFor(target, 'reject')))
+  assert.equal(data.size, 2)
+  assert.doesNotMatch(JSON.stringify([...data]), /核实|先发清单|付款|偏好/)
+})
+
 test('stores only a digest key and explicit correction, isolated by session and both stable ids', async () => {
   const store = memoryStorage()
   const vault = createReviewVault(store.storage)

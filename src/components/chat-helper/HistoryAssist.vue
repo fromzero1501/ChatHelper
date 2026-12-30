@@ -46,6 +46,7 @@ const useStyle = ref(false)
 interface ReviewRow {
   observation: Observation
   decision: StoredReviewDecision | null
+  legacyDecision?: StoredReviewDecision | null
   editing: boolean
   draft: string
 }
@@ -85,9 +86,9 @@ async function review(row: ReviewRow, decision: StoredReviewDecision | null) {
       if (!context || ticket !== revision || target !== snapshot.value) return
       const checked = bindObservations(target, rows.value, ids.value, [row.observation])
       if (!checked.length) throw new Error('Invalid evidence')
-      await vault?.save(target, { ...profileScope(target), observation: row.observation, ...decision })
+      await vault?.save(reviewTarget(target), { ...profileScope(target), observation: row.observation, ...decision })
     } else {
-      await vault?.delete(target, row.observation)
+      await vault?.delete(reviewTarget(target), row.observation)
     }
     if (ticket !== revision) return
     row.decision = decision
@@ -311,6 +312,20 @@ function stopAnalysis() {
   pending.value = false
 }
 
+function reviewTarget(target: ReadyPreview) {
+  const { sessionId, meId, otherId } = target
+  return { sessionId, meId, otherId, originals: sourceMessages.value }
+}
+
+async function loadReview(vault: ReturnType<typeof localVault>, target: ReadyPreview, observation: Observation) {
+  if (!vault) return { decision: null }
+  const decision = await vault.load(reviewTarget(target), observation)
+  if (decision) return { decision }
+  // Older keys identify excerpts only. Show them separately, never as a current decision.
+  const legacyDecision = await vault.load(target, observation)
+  return { decision: null, legacyDecision }
+}
+
 async function displayReviews(target: ReadyPreview, bound: readonly Observation[], ticket: number) {
   if (!bound.length) {
     error.value = '没有可由两条不同原文支持的观察。'
@@ -322,7 +337,7 @@ async function displayReviews(target: ReadyPreview, bound: readonly Observation[
     const reviewed = await Promise.all(
       bound.map(async (observation) => ({
         observation,
-        decision: vault ? await vault.load(target, observation) : null,
+        ...(await loadReview(vault, target, observation)),
         editing: false,
         draft: '',
       }))
@@ -559,6 +574,12 @@ async function analyze() {
         <p v-if="row.decision?.action === 'reject'" class="text-gray-500">已否定这条推测</p>
         <p v-else-if="row.decision?.action === 'correct'" class="whitespace-pre-wrap break-words"><strong>我的更正：</strong>{{ row.decision.correction }}</p>
         <p v-else class="break-words"><strong>沟通倾向推测：</strong>{{ row.observation.summary }}</p>
+        <details v-if="!row.decision && row.legacyDecision" class="text-xs text-gray-600 dark:text-gray-300">
+          <summary class="cursor-pointer">有一条旧决定，未自动应用</summary>
+          <p>旧记录只匹配到摘录，无法确认完整原文是否相同。请核对原话后再决定。</p>
+          <p v-if="row.legacyDecision.action === 'correct'" class="whitespace-pre-wrap break-words">旧更正：{{ row.legacyDecision.correction }}</p>
+          <p v-else>旧决定：否定推测</p>
+        </details>
         <details>
           <summary class="cursor-pointer text-xs">核对原话（{{ row.observation.citations.length }} 条）</summary>
           <div v-for="cite in originalRemarks(row.observation)" :key="cite.messageId" class="mt-2 border-l-2 pl-2 text-xs">

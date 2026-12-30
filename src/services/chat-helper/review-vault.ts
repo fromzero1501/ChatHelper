@@ -3,7 +3,10 @@ import type { Observation } from './profile'
 import type { ReviewDecision } from './profile-review'
 import type { ProfileTarget } from './profile-session'
 
-export type ReviewVaultTarget = ProfileTarget
+export type ReviewVaultTarget = ProfileTarget & {
+  /** Omitted only for excerpt-only records created before full-text matching. */
+  originals?: ReadonlyMap<number, string>
+}
 export type ReviewVaultStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 
 /** Only the user's explicit review action is stored; source text, identifiers, quotes, and model summaries are not. */
@@ -48,7 +51,11 @@ function scopeOf(target: ReviewVaultTarget): Scope {
 }
 
 // Canonicalize only the supporting citations, never the model-generated summary.
-function evidenceLines(scope: Scope, observation: Observation): string[] {
+function evidenceLines(
+  scope: Scope,
+  observation: Observation,
+  originals?: ReadonlyMap<number, string>
+): string[] {
   if (!observation || typeof observation.summary !== 'string' || !observation.summary.trim()) {
     throw new Error('observation.summary is required')
   }
@@ -66,7 +73,16 @@ function evidenceLines(scope: Scope, observation: Observation): string[] {
       throw new Error('observation citation does not match the review scope')
     }
     if (!byMessage.has(citation.messageId)) {
-      byMessage.set(citation.messageId, JSON.stringify([citation.sessionId, citation.speaker, citation.messageId, citation.quote]))
+      const fields = [citation.sessionId, citation.speaker, citation.messageId, citation.quote]
+      if (originals) {
+        const original = originals.get(citation.messageId)
+        if (typeof original !== 'string' || !original.includes(citation.quote)) {
+          throw new Error('Review source is missing or does not contain the citation')
+        }
+        // Full text contributes to the digest only, not the stored decision.
+        fields.push(original)
+      }
+      byMessage.set(citation.messageId, JSON.stringify(fields))
     }
   }
   if (byMessage.size < 2) throw new Error('observation must cite at least two distinct messages')
@@ -79,7 +95,7 @@ function payloadFor(scope: Scope, lines: readonly string[]): string {
 
 function readPayload(target: ReviewVaultTarget, observation: Observation): string {
   const scope = scopeOf(target)
-  return payloadFor(scope, evidenceLines(scope, observation))
+  return payloadFor(scope, evidenceLines(scope, observation, target.originals))
 }
 
 function saveSnapshot(target: ReviewVaultTarget, decision: ReviewDecision) {
@@ -88,7 +104,7 @@ function saveSnapshot(target: ReviewVaultTarget, decision: ReviewDecision) {
     throw new Error('review decision does not match the target scope')
   }
   if (decision.action !== 'reject' && decision.action !== 'correct') throw new Error('invalid review action')
-  const payload = payloadFor(scope, evidenceLines(scope, decision.observation))
+  const payload = payloadFor(scope, evidenceLines(scope, decision.observation, target.originals))
   if (decision.action === 'reject') return { payload, raw: JSON.stringify({ v: 1, action: 'reject' }) }
   if (typeof decision.correction !== 'string' || !decision.correction.trim()) {
     throw new Error('correction is required for a correction decision')
