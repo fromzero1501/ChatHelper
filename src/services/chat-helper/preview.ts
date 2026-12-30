@@ -8,7 +8,8 @@ const forwardedHeader = /^(?:\[(?:合并转发|转发|引用|聊天记录)\]|【
 export function hasInlineQuote(content: string): boolean {
   const lines = content.split(/[\r\n\u2028\u2029]/u)
   for (const [index, line] of lines.entries()) {
-    const text = line.trimStart()
+    // Ignore invisible formatting only for attribution; keep the original message intact.
+    const text = line.replace(/\p{Cf}/gu, '').trimStart()
     if (forwardedHeader.test(text)) return true
     if (!text.startsWith('>') && !text.startsWith('＞')) continue
     const header = text.slice(1).trim()

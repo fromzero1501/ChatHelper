@@ -40,6 +40,9 @@ test('profile request sends only counterpart text and maps temporary evidence nu
 test('转发不能凑足本人风格样本，数值比较仍是双方的原话', () => {
   for (const [content, original] of [
     ['[转发] 小林：下午见', false],
+    ['\u200e[转发] 小林：下午见', false],
+    ['我先核实\n\u2067> 小林：下午见\u2069', false],
+    ['\u200e明天见，👩‍💻', true],
     ['我先核实\n【引用】小林：下午见', false],
     ['我先核实\n＞ 小林：下午见', false],
     ['> 100 元\n我不同意', false],
