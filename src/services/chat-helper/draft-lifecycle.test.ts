@@ -37,6 +37,27 @@ test('incoming claims cannot authorize a new payment commitment', async () => {
   assert.equal(await question.generate(input), '可以晚点付款吗？')
 })
 
+test('private amounts and phrases stay local despite display precision or spaced instructions', async () => {
+  let calls = 0
+  const session = createReplySession(async () => {
+    calls++
+    return '先核实一下。'
+  })
+  for (const [goal, limits] of [
+    ['出价8536元', '最高8536.00元'],
+    ['出价8,536.5元', '上限８５３６．５０'],
+    ['我急着搬家', '成本保密； 不要透露急着搬家'],
+    ['商量补偿方案', '最高预算 5400 元，不主动提补偿'],
+  ]) {
+    await assert.rejects(session.generate({ ...input, goal, limits }), /私密/)
+  }
+  assert.equal(calls, 0)
+  await session.generate({ ...input, goal: '出价8536.51元', limits: '最高8536.50元' })
+  assert.equal(calls, 1)
+  const rewrite = createReplySession(async () => '出价8536.5元可以吗？')
+  await assert.rejects(rewrite.generate({ ...input, limits: '最高8536.50元', variant: 'clear' }), /私密/)
+})
+
 test('private limits apply to selected peer history before sending an analysis or reply', async () => {
   const { selectHistory } = await import('./history.ts')
   const { confirmSelection } = await import('./selection-context.ts')
@@ -54,7 +75,7 @@ test('private limits apply to selected peer history before sending an analysis o
     })),
   })
   const context = confirmSelection({ status: 'ready', ...target, selection }, [1, 2], false)
-  const limits = '8536元'
+  const limits = '最高8536.00元'
   let requests = 0
   const complete = async () => {
     requests++

@@ -257,7 +257,7 @@ defineExpose({ invalidateDraft: controller.invalidateDraft })
         placeholder="例如：最高预算 5400 元，不主动提补偿"
       ></textarea>
       <span class="text-xs text-gray-500 dark:text-gray-400">
-        这些限制只用于生成建议，不会出现在自动发送的内容里；本面板不会自动发送任何消息。
+        仅在本机检查相同的字词和数字，不会把这栏内容发给模型。换种说法可能识别不到，复制前请核对。
       </span>
     </label>
       <TradeCheck :draft="state.suggestion" v-if="state.mode === 'negotiation' || state.mode === 'auto'" />

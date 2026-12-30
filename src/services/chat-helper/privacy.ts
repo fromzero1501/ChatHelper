@@ -7,7 +7,13 @@ function fold(text: string): string {
 
 function amounts(text: string): string[] {
   const digits = text.normalize('NFKC').replace(/(?<=\d)[,，\s](?=\d)/gu, '')
-  return (digits.match(/\d+(?:\.\d+)?/gu) ?? []).map(fold)
+  return digits.match(/\d+(?:\.\d+)?/gu) ?? []
+}
+
+function canonicalAmount(value: string): string {
+  const [whole, fraction = ''] = value.split('.')
+  const decimals = fraction.replace(/0+$/, '')
+  return decimals ? `${whole}.${decimals}` : whole
 }
 
 // Do not send a request if the public goal repeats a literal private constraint.
@@ -17,8 +23,17 @@ export function overlapsPrivate(text: string, limits: string): boolean {
   const output = fold(text)
   if (!output) return false
   for (const part of limits.split(/[\n，,。；;、]/u)) {
-    const phrase = fold(part.replace(/^(?:请勿|不要|不能|不许|别|不)(?:对外)?(?:透露|告诉对方|提及|说出|说|提|公开|泄露)[：:\s]*/u, ''))
+    const literal = part.trim().replace(
+      /^(?:请勿|不要|不能|不许|别|不)(?:对外|主动)?(?:透露|告诉对方|提及|说出|说|提|公开|泄露)[：:\s]*/u,
+      ''
+    )
+    const phrase = fold(literal)
     if (phrase && output.includes(phrase)) return true
   }
-  return amounts(limits).some((amount) => output.includes(amount))
+  const protectedAmounts = amounts(limits)
+  if (protectedAmounts.some((amount) => output.includes(fold(amount)))) return true
+  // Compare equivalent decimal spellings without rounding or matching a shorter prefix.
+  if (!protectedAmounts.some((amount) => amount.endsWith('0') && amount.includes('.'))) return false
+  const visible = new Set(amounts(text).map(canonicalAmount))
+  return protectedAmounts.some((amount) => visible.has(canonicalAmount(amount)))
 }
