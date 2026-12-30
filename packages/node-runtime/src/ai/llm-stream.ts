@@ -64,7 +64,7 @@ export async function runSimpleLlmStream(options: RunSimpleLlmStreamOptions): Pr
       if (abortSignal?.aborted) {
         if (!hasTerminalChunk) {
           hasTerminalChunk = true
-          onChunk({ content: '', isFinished: true, finishReason: 'stop' })
+          onChunk({ content: '', isFinished: true, finishReason: 'error', error: 'LLM stream cancelled' })
         }
         return
       }
@@ -91,7 +91,8 @@ export async function runSimpleLlmStream(options: RunSimpleLlmStreamOptions): Pr
 
       if (event.type === 'done') {
         hasTerminalChunk = true
-        onChunk({ content: '', isFinished: true, finishReason: event.reason === 'length' ? 'length' : 'stop' })
+        const finishReason = event.reason === 'stop' || event.reason === 'length' ? event.reason : 'error'
+        onChunk({ content: '', isFinished: true, finishReason })
         return
       }
 
@@ -108,7 +109,8 @@ export async function runSimpleLlmStream(options: RunSimpleLlmStreamOptions): Pr
     }
 
     if (!hasTerminalChunk) {
-      onChunk({ content: '', isFinished: true, finishReason: 'stop' })
+      hasTerminalChunk = true
+      onChunk({ content: '', isFinished: true, finishReason: 'error', error: 'Incomplete LLM stream' })
     }
   } catch (error) {
     if (!hasTerminalChunk) {
