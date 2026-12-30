@@ -6,6 +6,9 @@ import {
   mergeScreenshotLines,
   pastedImage,
   recognizeScreenshot,
+  MAX_SCREENSHOT_LINES,
+  MAX_SCREENSHOT_CHARS,
+  screenshotUsage,
   splitTranscript,
   transcribeLines,
   type ScreenshotLine,
@@ -32,7 +35,11 @@ const makePreview = () => createLocalScreenshot(URL, async (url) => {
 let local = makePreview()
 let pendingImage: ReturnType<typeof makePreview> | undefined
 let version = 0
-const ready = computed(() => !bulkText.value.length && lines.value.length > 0 && lines.value.every((row) => row.side && row.text.trim()))
+const usage = computed(() => screenshotUsage(lines.value))
+const ready = computed(() =>
+  !bulkText.value.length && !usage.value.exceedsLimit && lines.value.length > 0 &&
+  lines.value.every((row) => row.side && row.text.trim()),
+)
 
 function clear() {
   version++
@@ -95,9 +102,9 @@ function pasteTranscript() {
     const incoming = splitTranscript([{ rawValue: bulkText.value }])
     if (!incoming.length) return
     const current = lines.value.filter((row) => row.side || row.text.length)
-    const size = [...current, ...incoming].reduce((sum, row) => sum + row.text.length, 0)
-    if (current.length + incoming.length > 100 || size > 12000) throw new Error('Too many lines')
-    lines.value = [...current, ...incoming]
+    const combined = [...current, ...incoming]
+    if (screenshotUsage(combined).exceedsLimit) throw new Error('Too many lines')
+    lines.value = combined
     bulkText.value = ''
     message.value = '已按行添加。请删除无关文字，核对顺序并逐条选择发言人。'
   } catch {
@@ -106,6 +113,7 @@ function pasteTranscript() {
 }
 
 function addLine() {
+  if (lines.value.length >= MAX_SCREENSHOT_LINES) return
   lines.value.push({ side: '', text: '' })
 }
 
@@ -231,6 +239,16 @@ defineExpose({ paste, clear })
         >
           {{ recognizing ? '正在本机识别…' : '在本机提取文字' }}
         </button>
+        <div class="flex flex-wrap justify-between gap-1 text-xs text-gray-500 dark:text-gray-400">
+          <span>已录入 {{ usage.count }} / {{ MAX_SCREENSHOT_LINES }} 行</span>
+          <span>{{ usage.characters }} / {{ MAX_SCREENSHOT_CHARS }} 字</span>
+        </div>
+        <p v-if="usage.exceedsLimit" role="alert" class="text-xs text-amber-700 dark:text-amber-300">
+          文字超出上限，请删减后分批添加。校对内容仍保留在这里。
+        </p>
+        <p v-else-if="usage.count === MAX_SCREENSHOT_LINES" role="status" class="text-xs">
+          已达到行数上限，请先添加本批文字。
+        </p>
         <details class="rounded-md border p-2" :open="bulkText.length > 0 || undefined">
           <summary class="cursor-pointer text-sm">粘贴已提取的多行文字</summary>
           <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">可用系统截图工具先提取文字。这里每行一条，不会猜测发言人。</p>
@@ -261,7 +279,7 @@ defineExpose({ paste, clear })
           </div>
         </div>
         <div class="flex flex-wrap gap-3 text-primary-600 dark:text-primary-400">
-          <button type="button" @click="addLine">再录一条</button>
+          <button type="button" :disabled="usage.count >= MAX_SCREENSHOT_LINES" @click="addLine">再录一条</button>
           <button type="button" class="disabled:opacity-50" :disabled="!ready" @click="append">添加到下方文字并移除截图</button>
         </div>
       </template>

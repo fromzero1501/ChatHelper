@@ -61,6 +61,16 @@ test('joining visual lines keeps punctuation and requires a fresh choice for amb
   assert.equal(first.text, '清单： ')
 })
 
+test('manual edits respect both screenshot limits without losing corrections', () => {
+  const rows = Array.from({ length: 100 }, () => ({ side: '我' as const, text: '甲'.repeat(120) }))
+  assert.equal(transcribeLines(rows).split('\n').length, 100)
+  assert.throws(() => transcribeLines([...rows.slice(0, 99), { side: '我', text: '乙'.repeat(121) }]))
+  const short = Array.from({ length: 101 }, () => ({ side: '对方' as const, text: '保留' }))
+  assert.throws(() => transcribeLines(short))
+  assert.equal(short[100].text, '保留')
+  assert.equal(transcribeLines(short.slice(0, 100)).split('\n').length, 100)
+})
+
 test('pasted recognition preserves spacing and treats speaker-like text as unassigned', () => {
   const lines = splitTranscript([{ rawValue: ' 我：清单  \r\n\r\n对方：确认\u2028价格：另谈' }])
   assert.deepEqual(lines.map((row) => row.text), [' 我：清单  ', '对方：确认', '价格：另谈'])
