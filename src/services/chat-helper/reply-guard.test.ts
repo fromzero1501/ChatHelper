@@ -60,6 +60,15 @@ test('guards explicit payment promises without blocking questions or payment met
   }
 })
 
+test('does not mistake emotional effort for a payment commitment', () => {
+  for (const text of ['我付出了很多心血。', '我愿意付出更多时间。', '我会付出更多努力。', '我会付诸行动。']) {
+    assert.equal(guardReply(text).ok, true, text)
+  }
+  for (const text of ['我付。', '我愿意付出500元。', '我会付出时间，我也会付款。']) {
+    assert.deepEqual(guardReply(text).violations, ['payment'], text)
+  }
+})
+
 test('preserves questions, negations, and hedged statements', () => {
   for (const text of preserved) {
     assert.deepEqual(guardReply(text), { ok: true, violations: [] }, text)
