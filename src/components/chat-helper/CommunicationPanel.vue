@@ -122,11 +122,11 @@ export function createCommunicationPanelController(options: CommunicationPanelOp
         }
       }
       await options.copy(text)
-      if (state.suggestion !== text) return
+      if (version !== requestId || state.suggestion !== text) return
       state.copyStatus = '已复制建议，请自行确认后发送'
       state.error = ''
     } catch (error) {
-      if (state.suggestion !== text) return
+      if (version !== requestId || state.suggestion !== text) return
       state.copyStatus = ''
       state.error = errorText(error, '复制失败，请手动选中建议文本复制')
     }

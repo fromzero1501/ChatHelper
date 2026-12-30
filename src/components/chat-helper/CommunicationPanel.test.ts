@@ -70,6 +70,34 @@ function createController(overrides: Partial<ControllerOptions> = {}) {
   })
 }
 
+test('旧复制完成或失败都不改变重新生成的同文建议状态', async () => {
+  for (const fail of [false, true]) {
+    const clipboard = deferred<void>()
+    const started = deferred<void>()
+    const controller = createController({
+      generate: async () => '同一句建议',
+      copy: () => {
+        started.resolve()
+        return clipboard.promise
+      },
+    })
+    controller.state.incoming = '明天见吗？'
+    await controller.generate()
+    assert.equal(controller.state.suggestion, '同一句建议')
+    const pending = controller.copySuggestion()
+    await started.promise
+    await controller.generate()
+    assert.equal(controller.state.suggestion, '同一句建议')
+
+    if (fail) clipboard.reject(new Error('clipboard unavailable'))
+    else clipboard.resolve()
+    await pending
+    assert.equal(controller.state.copyStatus, '')
+    assert.equal(controller.state.error, '')
+    controller.dispose()
+  }
+})
+
 test('默认使用自动方向，同时提供三个可手动选择的沟通方向', () => {
   assert.deepEqual([...COMMUNICATION_MODES], ['auto', 'relationship', 'negotiation', 'service'])
   for (const mode of ['relationship', 'negotiation', 'service'] as const) {
