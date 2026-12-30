@@ -90,6 +90,32 @@ const selected = computed(() => {
 })
 const sharing = computed(() => sharingSummary(selected.value))
 const otherCount = computed(() => sharing.value.analysis.count)
+
+// Look up the entire approved remark, not just the span selected by the model.
+const sourceMessages = computed(() => {
+  const approved = new Map<number, string>()
+  for (const row of selected.value) {
+    if (row.role === 'other') approved.set(row.messageId, row.content)
+  }
+  return approved
+})
+
+function visibleCitation(id: number, quote: string) {
+  const source = sourceMessages.value.get(id)
+  if (!source || !quote.trim()) return null
+  const start = source.indexOf(quote)
+  if (start < 0) return null
+  // A repeated fragment cannot identify which occurrence was intended.
+  if (source.indexOf(quote, start + 1) >= 0) return { before: source, match: '', after: '' }
+  return { before: source.slice(0, start), match: quote, after: source.slice(start + quote.length) }
+}
+
+function originalRemarks(observation: Observation) {
+  return observation.citations.map(({ messageId, quote }) => ({
+    messageId,
+    span: visibleCitation(messageId, quote),
+  }))
+}
 const hints = computed(() => snapshot.value ? buildStyleHints(makeLocalPreview(confirmSelection(snapshot.value, [], false).input).style) : [])
 
 function invalidate() {
@@ -317,7 +343,11 @@ async function analyze() {
         <p v-else class="break-words"><strong>沟通倾向推测：</strong>{{ row.observation.summary }}</p>
         <details>
           <summary class="cursor-pointer text-xs">核对原话（{{ row.observation.citations.length }} 条）</summary>
-          <blockquote v-for="cite in row.observation.citations" :key="cite.messageId" class="mt-1 whitespace-pre-wrap break-words border-l-2 pl-2 text-xs">#{{ cite.messageId }} {{ cite.quote }}</blockquote>
+          <div v-for="cite in originalRemarks(row.observation)" :key="cite.messageId" class="mt-2 border-l-2 pl-2 text-xs">
+            <p class="mb-1 text-gray-500 dark:text-gray-400">对方 · {{ source === 'paste' ? '原文行号' : '消息编号' }} {{ cite.messageId }}</p>
+            <blockquote v-if="cite.span" class="whitespace-pre-wrap break-words">{{ cite.span.before }}<mark v-if="cite.span.match" class="rounded-sm bg-amber-100 text-gray-900 dark:bg-amber-300">{{ cite.span.match }}</mark>{{ cite.span.after }}</blockquote>
+            <p v-else role="status">所选原文已变化，请重新预览并分析。</p>
+          </div>
         </details>
         <div v-if="row.editing" class="space-y-2">
           <textarea v-model="row.draft" aria-label="手写更正" maxlength="500" rows="2" class="w-full rounded border p-2 dark:bg-transparent" />
