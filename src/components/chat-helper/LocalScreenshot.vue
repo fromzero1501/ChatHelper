@@ -80,6 +80,18 @@ async function recognize() {
   }
 }
 
+// Keep controls attached to the same editable row, including duplicate or empty text.
+const lineKeys = new WeakMap<ScreenshotLine, symbol>()
+
+function lineKey(line: ScreenshotLine): symbol {
+  let key = lineKeys.get(line)
+  if (!key) {
+    key = Symbol()
+    lineKeys.set(line, key)
+  }
+  return key
+}
+
 function moveLine(index: number, delta: -1 | 1) {
   const next = index + delta
   if (index < 0 || index >= lines.value.length || next < 0 || next >= lines.value.length) return
@@ -265,7 +277,7 @@ defineExpose({ paste, clear })
             <button v-if="bulkText.length" type="button" @click="bulkText = ''">清空未添加的文字</button>
           </div>
         </details>
-        <div v-for="(line, index) in lines" :key="index" class="flex flex-wrap gap-2">
+        <div v-for="(line, index) in lines" :key="lineKey(line)" class="flex flex-wrap gap-2">
           <select v-model="line.side" :aria-label="`第 ${index + 1} 条发言人`" class="rounded border bg-transparent">
             <option value="" disabled>发言人</option>
             <option>我</option>
