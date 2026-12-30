@@ -173,6 +173,90 @@ test('drops a disputed message before participant and content filtering in eithe
   }
 })
 
+test('fills sparse windows without letting keyword hits replace recent participant text', async () => {
+  const { services } = stubServices({
+    session: session(),
+    members: [member(1, 'owner-p', '我'), member(2, 'other-p', '对方')],
+  })
+  const mine = message(10, 1, 'owner-p', '我', 10, '已收到')
+  const theirs = message(9, 2, 'other-p', '对方', 9, '核对明细')
+  const media = Array.from({ length: 8 }, (_, i) => ({
+    ...message(i + 11, 2, 'other-p', '对方', 11 + i, '图片'),
+    type: 1,
+  }))
+  const recent = [theirs, mine, ...media]
+  const noise = Array.from({ length: 8 }, (_, i) =>
+    message(30 - i, 3, 'third-p', '旁人', 30 - i, '核对清单')
+  )
+  const related = [...noise, theirs, message(1, 2, 'other-p', '对方', 1, '核对数量')]
+  services.messages.getAllRecentMessages = async (_id, _filter, limit = 100) => ({
+    messages: recent.slice(-limit),
+    total: recent.length,
+  })
+  services.messages.searchMessages = async (_id, _keywords, _filter, limit = 100, offset = 0) => ({
+    messages: related.slice(offset, offset + limit),
+    total: related.length,
+  })
+  const result = await loadSessionHistoryPreview(
+    { sessionId: SESSION_ID, keywords: ['核对'], recentLimit: 2, relatedLimit: 2 },
+    services
+  )
+  assert.equal(result.status, 'ready')
+  if (result.status !== 'ready') return
+  assert.deepEqual(result.selection.recent.map((row) => row.messageId), [9, 10])
+  assert.deepEqual(result.selection.related.map((row) => row.messageId), [1, 9])
+  assert.deepEqual(result.selection.messages.map((row) => row.messageId), [1, 9, 10])
+})
+
+test('bounds sparse reads and never revives recalled or missing text on a wider read', async () => {
+  const { services } = stubServices({
+    session: session(),
+    members: [member(1, 'owner-p', '我'), member(2, 'other-p', '对方')],
+  })
+  const original = message(20, 2, 'other-p', '对方', 20, '核对时间')
+  const limits: number[] = []
+  services.messages.getAllRecentMessages = async (_id, _filter, limit = 100) => {
+    limits.push(limit)
+    assert.ok(limits.length <= 2 && limit <= 320)
+    const messages = Array.from({ length: limit - 2 }, (_, i) => ({ ...original, id: i + 100, type: 1 }))
+    messages.push({ ...original, type: limits.length === 1 ? 81 : 0 })
+    messages.push({ ...original, id: 21, type: limits.length === 1 ? 0 : 1 })
+    return { messages, total: 10000 }
+  }
+  const old = message(1, 2, 'other-p', '对方', 1, '核对数量')
+  services.messages.searchMessages = async () => ({ messages: [old], total: 1 })
+  const result = await loadSessionHistoryPreview({ sessionId: SESSION_ID, keywords: ['核对'] }, services)
+  assert.equal(result.status, 'ready')
+  if (result.status !== 'ready') return
+  assert.deepEqual(result.selection.recent, [])
+  assert.deepEqual(result.selection.messages.map((row) => row.messageId), [1])
+  assert.equal(limits.length, 2)
+})
+
+test('rejects a stale refill before any further keyword reads', async () => {
+  const { services, calls } = stubServices({
+    session: session(),
+    members: [member(1, 'owner-p', '我'), member(2, 'other-p', '对方')],
+  })
+  let reads = 0
+  services.messages.getAllRecentMessages = async (_id, _filter, limit = 100) => {
+    reads++
+    const row = message(1, 1, 'owner-p', '我', 1, '图片')
+    const messages = Array.from({ length: limit }, (_, id) => ({ ...row, id: id + 1, type: 1 }))
+    return { messages, total: 100 }
+  }
+  await assert.rejects(
+    loadSessionHistoryPreview(
+      { sessionId: SESSION_ID, keywords: ['核对'], recentLimit: 1 },
+      services,
+      () => reads < 2
+    ),
+    /Preview changed/
+  )
+  assert.equal(reads, 2)
+  assert.equal(calls.search.length, 0)
+})
+
 test('only participant text survives recent and search, including conflicting recall records', async () => {
   const members = [member(1, 'owner-p', '阿明'), member(2, 'other-p', '阿明')]
   const mine = message(1, 1, 'owner-p', '阿明', 10, '确认时间')

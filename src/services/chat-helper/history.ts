@@ -25,6 +25,8 @@ export interface HistorySelectionInput {
   messages: readonly HistoryMessage[]
   /** Latest eligible messages to include, in chronological order. Defaults to 20. */
   recentLimit?: number
+  /** Restrict recent picks to the recent window, not older search hits. */
+  recentIds?: ReadonlySet<number>
   /** Terms used to pick additional related messages; matching is case- and width-insensitive. */
   keywords?: readonly string[]
   /** Latest related messages to include, in chronological order. Defaults to 20. */
@@ -154,7 +156,9 @@ export function selectHistory(input: HistorySelectionInput): HistorySelection {
   }
   eligible.sort((left, right) => left.timestamp - right.timestamp || left.order - right.order)
 
-  const recent = recentLimit === 0 ? [] : eligible.slice(Math.max(0, eligible.length - recentLimit))
+  const recentIds = input.recentIds
+  const pool = recentIds ? eligible.filter((row) => recentIds.has(row.messageId)) : eligible
+  const recent = recentLimit === 0 ? [] : pool.slice(-recentLimit)
   const foldedKeywords = keywords.map((keyword) => keyword.trim())
   const relatedMatches =
     relatedLimit === 0 || foldedKeywords.length === 0

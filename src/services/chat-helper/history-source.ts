@@ -2,7 +2,7 @@
 
 import { selectHistory, type HistoryMessage, type HistorySelection } from './history.ts'
 import type { DataAdapter } from '../data/types.ts'
-import type { MessageAdapter, MessageRecord } from '../message/types.ts'
+import type { MessageAdapter, MessageRecord, SearchResult } from '../message/types.ts'
 
 type SessionRecord = NonNullable<Awaited<ReturnType<DataAdapter['getSession']>>>
 type MemberRecord = Awaited<ReturnType<DataAdapter['getMembers']>>[number]
@@ -57,8 +57,7 @@ export interface HistoryPreviewServices {
 }
 
 const DEFAULT_LIMIT = 20
-// Overfetch because the adapter excludes non-text records and selectHistory
-// only retains quotable messages from the two participants.
+// Both queries include media and messages from other participants.
 const FETCH_FACTOR = 4
 
 function normalizeText(value: unknown): string {
@@ -227,29 +226,60 @@ export async function loadSessionHistoryPreview(
   }
 
   const keywords = requestKeywords(request.keywords)
-  const recentRows =
-    recentLimit > 0
-      ? (await services.messages.getAllRecentMessages(sessionId, undefined, recentLimit * FETCH_FACTOR)).messages
-      : []
-  ensureCurrent()
-  const relatedRows =
-    relatedLimit > 0 && keywords.length > 0
-      ? (
-          await services.messages.searchMessages(sessionId, keywords, undefined, relatedLimit * FETCH_FACTOR, 0)
-        ).messages
-      : []
+  const previous: MessageRecord[] = []
+  const disappeared = new Set<number>()
+  const select = (recent: MessageRecord[], related: MessageRecord[]) => {
+    const rows = mergeRows(recent, related, previous).filter((row) => !disappeared.has(row.id))
+    const recentIds = new Set(recent.map((row) => row.id))
+    return selectHistory({
+      sessionId,
+      meId: identity.meId,
+      otherId: identity.otherId,
+      messages: toHistoryMessages(sessionId, rows),
+      recentIds,
+      recentLimit,
+      relatedLimit,
+      keywords,
+    })
+  }
 
-  ensureCurrent()
-  const messages = toHistoryMessages(sessionId, mergeRows(recentRows, relatedRows))
-  const selection = selectHistory({
-    sessionId,
-    meId: identity.meId,
-    otherId: identity.otherId,
-    messages,
+  // Neither query provides a stable cursor. Widen just once, retaining earlier conflicts
+  // for validation only. A row dropped from a wider snapshot cannot authorize an old copy.
+  async function readWindow(
+    limit: number,
+    read: (size: number) => Promise<SearchResult>,
+    selected: (rows: MessageRecord[]) => number
+  ): Promise<MessageRecord[]> {
+    if (!limit) return []
+    const size = limit * FETCH_FACTOR
+    const { messages, total } = await read(size)
+    ensureCurrent()
+    const wider = Math.min(total, size * FETCH_FACTOR, 320)
+    if (messages.length < size || wider <= size || selected(messages) >= limit) return messages
+
+    const next = await read(wider)
+    ensureCurrent()
+    const ids = new Set(next.messages.map((row) => row.id))
+    for (const row of messages) {
+      if (!ids.has(row.id)) disappeared.add(row.id)
+      else previous.push(row)
+    }
+    return next.messages
+  }
+
+  const recent = await readWindow(
     recentLimit,
-    relatedLimit,
-    keywords,
-  })
+    (size) => services.messages.getAllRecentMessages(sessionId, undefined, size),
+    (rows) => select(rows, []).recent.length
+  )
+  ensureCurrent()
+  const related = await readWindow(
+    keywords.length ? relatedLimit : 0,
+    (size) => services.messages.searchMessages(sessionId, keywords, undefined, size, 0),
+    (rows) => select(recent, rows).related.length
+  )
+  ensureCurrent()
+  const selection = select(recent, related)
 
   return {
     status: 'ready',
