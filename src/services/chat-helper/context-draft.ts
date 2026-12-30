@@ -14,14 +14,33 @@ export interface ApprovedContext {
   useStyle: boolean
 }
 
-function verify(context: ApprovedContext) {
+const messageLimit = 30
+const characterLimit = 12000
+
+type SharedRow = { role: 'me' | 'other'; content: string }
+
+export function sharingSummary(rows: readonly SharedRow[]) {
+  function measure(selected: readonly SharedRow[]) {
+    const count = selected.length
+    const characters = selected.reduce((total, row) => total + row.content.length, 0)
+    return { count, characters, tooLarge: count > messageLimit || characters > characterLimit }
+  }
+  return {
+    reply: measure(rows),
+    analysis: measure(rows.filter((row) => row.role === 'other')),
+    messageLimit,
+    characterLimit,
+  }
+}
+
+function verify(context: ApprovedContext, purpose: 'reply' | 'analysis' = 'reply') {
   const { input, consent } = context
   const excerpts = approvedExcerpts(input, consent)
   if (excerpts.length !== consent.approved.length) {
     throw new Error('所选记录已变化，请重新预览。')
   }
-  if (excerpts.length > 30 || excerpts.reduce((sum, row) => sum + row.content.length, 0) > 12000) {
-    throw new Error('请选择不超过 30 条、合计不超过 12000 字的记录。')
+  if (sharingSummary(excerpts)[purpose].tooLarge) {
+    throw new Error(`请选择不超过 ${messageLimit} 条、合计不超过 ${characterLimit} 字的记录。`)
   }
   return excerpts
 }
@@ -50,7 +69,7 @@ export async function observeSelected(
   signal: AbortSignal,
   limits = ''
 ) {
-  const excerpts = verify(context)
+  const excerpts = verify(context, 'analysis')
   const approvedIds = new Set(context.consent.approved.map((m) => m.messageId))
   const rows = makeLocalPreview(context.input).messages.filter(
     (row) => row.role === 'other' && approvedIds.has(row.messageId)
@@ -63,7 +82,7 @@ export async function observeSelected(
     rows.map((row, i) => ({ ...row, sessionId: 'local', senderId: 'peer', messageId: i + 1 })),
   )
   const response = await complete({ system: request.system, user: request.user, signal })
-  if (signal.aborted || JSON.stringify(verify(context)) !== JSON.stringify(excerpts)) {
+  if (signal.aborted || JSON.stringify(verify(context, 'analysis')) !== JSON.stringify(excerpts)) {
     throw new Error('聊天内容已变化，请重新分析。')
   }
   const observations = parseObservationResponse(request, response)

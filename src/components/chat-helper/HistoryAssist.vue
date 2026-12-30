@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useDataService, useMessageService } from '@/services'
 import { loadSessionHistoryPreview } from '../../services/chat-helper/history-source'
 import { confirmSelection, refreshSelection, type ReadyPreview } from '../../services/chat-helper/selection-context'
-import { observeSelected, type ApprovedContext } from '../../services/chat-helper/context-draft'
+import { observeSelected, sharingSummary, type ApprovedContext } from '../../services/chat-helper/context-draft'
 import { makeLocalPreview } from '../../services/chat-helper/preview'
 import { buildStyleHints } from '../../services/chat-helper/style-hints'
 import { parsePastedConversation, PastedConversationError } from '../../services/chat-helper/pasted-conversation'
@@ -81,7 +81,12 @@ async function review(row: ReviewRow, decision: StoredReviewDecision | null) {
 let revision = 0
 let analysis: AbortController | undefined
 const rows = computed(() => snapshot.value?.selection.messages ?? [])
-const otherCount = computed(() => rows.value.filter((row) => row.role === 'other' && ids.value.includes(row.messageId)).length)
+const selected = computed(() => {
+  const wanted = new Set(ids.value)
+  return rows.value.filter((row) => wanted.has(row.messageId))
+})
+const sharing = computed(() => sharingSummary(selected.value))
+const otherCount = computed(() => sharing.value.analysis.count)
 const hints = computed(() => snapshot.value ? buildStyleHints(makeLocalPreview(confirmSelection(snapshot.value, [], false).input).style) : [])
 
 function invalidate() {
@@ -179,7 +184,7 @@ function stopAnalysis() {
 }
 
 async function analyze() {
-  if (otherCount.value < 2 || pending.value) return
+  if (otherCount.value < 2 || sharing.value.analysis.tooLarge || pending.value) return
   invalidate()
   const ticket = revision
   const controller = new AbortController()
@@ -237,8 +242,21 @@ async function analyze() {
     <template v-if="snapshot">
       <HistoryPreview :rows="rows" :selected-ids="ids" :busy="pending" @change="ids = [...$event]" />
       <label v-if="hints.length" class="block"><input v-model="useStyle" type="checkbox" /> 仅参考我的表达习惯：{{ hints.join('，') }}</label>
-      <p class="text-xs text-gray-500">生成回复将附带勾选的 {{ ids.length }} 条原文。分析只发送勾选的对方发言，原文中的个人信息不会自动删除。</p>
-      <button type="button" :disabled="pending || otherCount < 2" class="text-primary-600 disabled:opacity-50" @click="analyze">分析对方的 {{ otherCount }} 条发言（至少两条）</button>
+      <section aria-label="发送范围" class="space-y-1 rounded-md border px-3 py-2 text-xs">
+        <div class="flex flex-wrap items-baseline justify-between gap-2">
+          <strong>发送给模型的内容</strong>
+          <button v-if="ids.length" type="button" class="text-primary-600 dark:text-primary-400" @click="ids = []">取消全部勾选</button>
+        </div>
+        <div aria-live="polite" class="space-y-1">
+          <p>生成回复：附带 {{ sharing.reply.count }} 条原文，{{ sharing.reply.characters }} 字{{ useStyle ? '，另附表达习惯摘要' : '' }}。</p>
+          <p>分析对方：只发送对方的 {{ sharing.analysis.count }} 条原文，{{ sharing.analysis.characters }} 字。</p>
+          <p v-if="sharing.reply.tooLarge" class="text-amber-700 dark:text-amber-300">
+            {{ sharing.analysis.tooLarge ? '回复和分析都已超限' : '回复背景已超限' }}，请缩减到 {{ sharing.messageLimit }} 条、{{ sharing.characterLimit }} 字以内。
+          </p>
+        </div>
+        <p class="text-gray-500 dark:text-gray-400">原文中的姓名、账号等个人信息不会自动删除。</p>
+      </section>
+      <button type="button" :disabled="pending || sharing.analysis.tooLarge || otherCount < 2" class="text-primary-600 disabled:opacity-50" @click="analyze">分析对方的 {{ otherCount }} 条发言（至少两条）</button>
       <button v-if="pending && snapshot" type="button" class="ml-3 rounded border px-2 py-1 text-xs" @click="stopAnalysis">停止分析</button>
       <p v-if="storageNotice" role="status">{{ storageNotice }}</p>
       <p v-if="observations.length" class="text-xs text-gray-500">

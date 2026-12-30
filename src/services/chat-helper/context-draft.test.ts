@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { draftWithHistory, observeSelected } from './context-draft.ts'
+import { draftWithHistory, sharingSummary, observeSelected } from './context-draft.ts'
 import { makeLocalPreview } from './preview.ts'
 
 const ids = { sessionId: 'hidden-session', otherId: 'hidden-peer', meId: 'hidden-owner' }
@@ -42,4 +42,38 @@ test('does not invoke the provider without sufficient explicitly selected source
   const insufficient = { ...context, consent: { ...ids, approved: approved.slice(0, 1) } }
   await assert.rejects(observeSelected(insufficient, async () => { calls++; return '' }, signal), /两条/)
   assert.equal(calls, 0)
+})
+
+test('a long personal message cannot block analysis or enter the peer-only request', async () => {
+  const scope = { sessionId: 'scope-only', meId: 'self', otherId: 'peer' }
+  const messages = ['先看配件', '再确认时间', '本机内容'.repeat(3001)].map((content, index) => ({
+    sessionId: scope.sessionId, messageId: index + 1, timestamp: index + 1, content,
+    senderId: index === 2 ? 'self' : 'peer', speaker: '同名',
+  }))
+  const selected = {
+    input: { ...scope, messages },
+    consent: { ...scope, approved: messages },
+    useStyle: false,
+  }
+  const signal = new AbortController().signal
+  assert.throws(() => draftWithHistory({ mode: 'auto', incoming: '行吗', goal: '' }, signal, selected))
+  let shared = false
+  await observeSelected(selected, async (request) => {
+    assert.doesNotMatch(request.user, /本机内容/)
+    assert.match(request.user, /先看配件/)
+    assert.match(request.user, /再确认时间/)
+    shared = true
+    return JSON.stringify({ observations: [] })
+  }, signal)
+  assert.equal(shared, true)
+})
+
+test('sharing preview distinguishes exact limits and an empty selection', () => {
+  const rows = Array.from({ length: 30 }, () => ({ role: 'other' as const, content: '字'.repeat(400) }))
+  assert.equal(sharingSummary(rows).analysis.tooLarge, false)
+  const extra = sharingSummary([...rows, { role: 'me', content: '字' }])
+  assert.equal(extra.reply.tooLarge, true)
+  assert.equal(extra.analysis.tooLarge, false)
+  assert.equal(extra.analysis.characters, 12000)
+  assert.equal(sharingSummary([]).reply.count, 0)
 })
