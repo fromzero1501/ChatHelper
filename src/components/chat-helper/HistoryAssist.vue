@@ -213,6 +213,7 @@ async function readPair(): Promise<ReadyPreview> {
       selection: selectHistory({ ...input, recentLimit: 100 }) }
   }
   if (source.value !== 'session' || !meId.value || !otherId.value) throw new Error()
+  const ticket = revision
   const keyword = historyKeyword.value.trim()
   const result = await loadSessionHistoryPreview(
     {
@@ -223,6 +224,7 @@ async function readPair(): Promise<ReadyPreview> {
       relatedLimit: keyword ? 10 : 0,
     },
     services,
+    () => ticket === revision,
   )
   if (result.status !== 'ready' || result.meId !== meId.value || result.otherId !== otherId.value) throw new Error()
   return result

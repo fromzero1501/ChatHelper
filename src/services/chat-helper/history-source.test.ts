@@ -118,6 +118,29 @@ function stubServices(options: {
   return { services, calls }
 }
 
+test('stops a superseded preview before further reads or returning stale messages', async () => {
+  for (const stopAfter of ['session', 'members', 'recent', 'search'] as const) {
+    const { services, calls } = stubServices({
+      session: session(),
+      members: [member(1, 'owner-p', '我'), member(2, 'other-p', '对方')],
+      recent: [message(1, 1, 'owner-p', '我', 1, '核对清单')],
+    })
+    const reads = { session: calls.getSession, members: calls.getMembers, recent: calls.recent, search: calls.search }
+    await assert.rejects(
+      loadSessionHistoryPreview(
+        { sessionId: SESSION_ID, keywords: ['核对'] },
+        services,
+        () => reads[stopAfter].length === 0
+      ),
+      /Preview changed/
+    )
+    assert.equal(calls.getSession.length, 1)
+    assert.equal(calls.getMembers.length, stopAfter === 'session' ? 0 : 1)
+    assert.equal(calls.recent.length, stopAfter === 'recent' || stopAfter === 'search' ? 1 : 0)
+    assert.equal(calls.search.length, stopAfter === 'search' ? 1 : 0)
+  }
+})
+
 test('only participant text survives recent and search, including conflicting recall records', async () => {
   const members = [member(1, 'owner-p', '阿明'), member(2, 'other-p', '阿明')]
   const mine = message(1, 1, 'owner-p', '阿明', 10, '确认时间')

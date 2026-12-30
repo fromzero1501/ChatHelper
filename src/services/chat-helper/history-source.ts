@@ -204,17 +204,24 @@ function requestKeywords(keywords: readonly string[] | undefined): string[] {
  */
 export async function loadSessionHistoryPreview(
   request: SessionHistoryPreviewRequest,
-  services: HistoryPreviewServices
+  services: HistoryPreviewServices,
+  isCurrent: () => boolean = () => true
 ): Promise<SessionHistoryPreviewResult> {
   const sessionId = normalizeText(request?.sessionId)
   if (!sessionId) throw new Error('sessionId is required')
   const recentLimit = normalizeLimit(request.recentLimit, 'recentLimit')
   const relatedLimit = normalizeLimit(request.relatedLimit, 'relatedLimit')
 
+  const ensureCurrent = () => {
+    if (!isCurrent()) throw new Error('Preview changed')
+  }
+  ensureCurrent()
   const session = await services.data.getSession(sessionId)
+  ensureCurrent()
   if (!session) return { status: 'session_not_found', sessionId }
 
   const members = await services.data.getMembers(sessionId)
+  ensureCurrent()
   const identity = resolveIdentity(session, members, request)
   if (identity.missing.length > 0) {
     return {
@@ -230,6 +237,7 @@ export async function loadSessionHistoryPreview(
     recentLimit > 0
       ? (await services.messages.getAllRecentMessages(sessionId, undefined, recentLimit * FETCH_FACTOR)).messages
       : []
+  ensureCurrent()
   const relatedRows =
     relatedLimit > 0 && keywords.length > 0
       ? (
@@ -237,6 +245,7 @@ export async function loadSessionHistoryPreview(
         ).messages
       : []
 
+  ensureCurrent()
   const messages = toHistoryMessages(sessionId, mergeRows(recentRows, relatedRows))
   const selection = selectHistory({
     sessionId,
