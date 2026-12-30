@@ -411,9 +411,8 @@ test('会话原文重读失败保留草稿，重试可保存，撤回后迟到�
   assert.equal(state.saving, false)
 })
 
-test('放弃本机重试后不读取旧记录、不显示过期推测，保留已存更正', async () => {
+async function sessionReviewObservation() {
   const { scope, selection, snapshot } = await sessionReviewFixture()
-  const vault = await import('../../services/chat-helper/review-vault.ts')
   const profile = await import('../../services/chat-helper/profile-session.ts')
   const ids = selection.messages.map(({ messageId }) => messageId)
   const [observation] = profile.bindObservations(scope, selection.messages, ids, [
@@ -423,6 +422,12 @@ test('放弃本机重试后不读取旧记录、不显示过期推测，保留�
     },
   ])
   assert.ok(observation)
+  return { scope, selection, snapshot, profile, ids, observation }
+}
+
+test('放弃本机重试后不读取旧记录、不显示过期推测，保留已存更正', async () => {
+  const { scope, selection, snapshot, profile, ids, observation } = await sessionReviewObservation()
+  const vault = await import('../../services/chat-helper/review-vault.ts')
   const originals = new Map(selection.messages.map(({ messageId, content }) => [messageId, content] as const))
   const data = new Map<string, string>()
   let discard = true
@@ -474,4 +479,50 @@ test('放弃本机重试后不读取旧记录、不显示过期推测，保留�
   await state.retryReviews()
   assert.equal(state.observations[0].decision?.correction, '先确认清单')
   assert.equal(state.pendingReviews, undefined)
+})
+
+test('原话核对失败后不能复用待重试的观察，也不查询本机更正', async () => {
+  const { scope, selection, snapshot, profile, ids, observation } = await sessionReviewObservation()
+  const vault = await import('../../services/chat-helper/review-vault.ts')
+  let checks = 0
+  let reads = 0
+  const storage = {
+    getItem() {
+      reads++
+      return null
+    },
+  }
+  const { state, click } = mountHistory(
+    {
+      '../../services/chat-helper/selection-context': await import('../../services/chat-helper/selection-context.ts'),
+      '../../services/chat-helper/profile-session': profile,
+      '../../services/chat-helper/preview': await import('../../services/chat-helper/preview.ts'),
+      '../../services/chat-helper/history-source': {
+        async loadSessionHistoryPreview() {
+          checks++
+          throw new Error('Read failed')
+        },
+      },
+      '../../services/chat-helper/review-vault': vault,
+    },
+    storage
+  )
+  await click('选择会话记录')
+  state.meId = scope.meId
+  state.otherId = scope.otherId
+  state.snapshot = snapshot
+  state.ids = ids
+  state.pendingReviews = [observation]
+  await state.retryReviews()
+  assert.equal(checks, 1)
+  assert.equal(reads, 0)
+  assert.equal(state.pendingReviews, undefined)
+  assert.equal(state.observations.length, 0)
+  assert.equal(state.pending, false)
+  assert.ok(state.error)
+
+  await state.retryReviews()
+  assert.equal(checks, 1)
+  assert.equal(reads, 0)
+  assert.equal(state.observations.length, 0)
 })
