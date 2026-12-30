@@ -180,7 +180,8 @@ export function reviewDraftPrice(
   const suffix = /^(万)?(?:元|块|圆)(?![万亿每]|[/])/u.exec(after)
   // A quantity can precede or follow the amount, even when only one digit string is present.
   const tail = after.slice(suffix?.[0].length ?? 0).trimStart()
-  const unitBefore = /一(?!共|口价)\s*\p{Script=Han}\s*(?:人民币|¥)?$/u.test(before)
+  const unitBefore =
+    /一\s*(?!共|口价)(?:平方[米尺]|立方米|公斤|千克|公里|小时|分钟|个月|\p{Script=Han})\s*(?:人民币|¥)?$/u.test(before)
   if (unitBefore || /^(?:\/|一(?!口价)\s*\p{Script=Han})/u.test(tail)) {
     return 'manual_review'
   }
