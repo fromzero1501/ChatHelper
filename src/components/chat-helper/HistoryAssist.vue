@@ -39,6 +39,8 @@ interface ReviewRow {
 }
 const observations = ref<ReviewRow[]>([])
 const saving = ref(false)
+// Plain text only: never keep a withdrawn citation, observation or contact identifier.
+const detachedDrafts = shallowRef<string[]>([])
 const reviewing = computed(() => saving.value || observations.value.some((row) => row.editing))
 const storageNotice = ref('')
 const pendingReviews = shallowRef<readonly Observation[]>()
@@ -151,6 +153,7 @@ function clearPreview() {
   snapshot.value = undefined
   ids.value = []
   useStyle.value = false
+  detachedDrafts.value = []
 }
 function changePair() {
   clearPreview()
@@ -166,7 +169,14 @@ watch([meId, otherId], ([me, other], [previousMe, previousOther]) => {
 watch(pasted, clearPreview, { flush: 'sync' })
 watch(historyKeyword, clearPreview, { flush: 'sync' })
 watch(() => props.limits, invalidate, { flush: 'sync' })
-watch([ids, useStyle], invalidate, { flush: 'sync' })
+watch([ids, useStyle], () => {
+  const drafts = observations.value
+    .filter((row) => row.editing && row.draft.trim() &&
+      (row.decision?.action !== 'correct' || row.draft !== row.decision.correction))
+    .map((row) => row.draft)
+  if (drafts.length) detachedDrafts.value = [...new Set([...detachedDrafts.value, ...drafts])]
+  invalidate()
+}, { flush: 'sync' })
 onBeforeUnmount(() => {
   memberRevision++
   revision++
@@ -388,6 +398,24 @@ async function analyze() {
       <button type="button" :disabled="reviewing" class="text-primary-600 disabled:opacity-50" @click="previewLocal">本机预览</button>
     </template>
     <template v-if="snapshot">
+      <details v-if="detachedDrafts.length" class="rounded-md border px-3 py-2 text-sm">
+        <summary class="cursor-pointer font-medium">未保存的手写更正（{{ detachedDrafts.length }}）</summary>
+        <p class="my-2 text-xs text-gray-600 dark:text-gray-300">
+          已解除与原话的关联。文字仅留在当前预览，不发送给模型。重新预览或清除背景后会消失。
+        </p>
+        <textarea
+          v-for="(text, index) in detachedDrafts"
+          :key="index"
+          :value="text"
+          :aria-label="`未保存的更正 ${index + 1}`"
+          readonly
+          rows="2"
+          class="mb-2 w-full rounded border p-2 dark:bg-transparent"
+        />
+        <button type="button" class="text-xs text-primary-600 dark:text-primary-400" @click="detachedDrafts = []">
+          丢弃临时文字
+        </button>
+      </details>
       <p v-if="snapshot.limited" role="status" class="text-xs text-gray-600 dark:text-gray-300">
         {{ rows.length ? '本次预览只覆盖部分记录。' : '本次查找范围内没有双方可引用的文字。' }}
         还有更早的记录未检查，可换用更具体的关键词。
