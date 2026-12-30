@@ -141,6 +141,11 @@ function invalidate() {
   error.value = ''
   emit('invalidate')
 }
+function revokeSharing() {
+  useStyle.value = false
+  if (ids.value.length) ids.value = []
+}
+
 function clearPreview() {
   invalidate()
   snapshot.value = undefined
@@ -408,7 +413,23 @@ async function analyze() {
       <section aria-label="发送范围" class="space-y-1 rounded-md border px-3 py-2 text-xs">
         <div class="flex flex-wrap items-baseline justify-between gap-2">
           <strong>发送给模型的内容</strong>
-          <button v-if="ids.length" type="button" class="text-primary-600 dark:text-primary-400" @click="ids = []">取消全部原文勾选</button>
+          <div v-if="useStyle || ids.length" class="flex flex-wrap gap-3">
+            <button
+              v-if="useStyle && ids.length"
+              type="button"
+              class="text-primary-600 dark:text-primary-400"
+              @click="ids = []"
+            >
+              只取消原文勾选
+            </button>
+            <button
+              type="button"
+              class="font-medium text-primary-700 hover:underline dark:text-primary-300"
+              @click="revokeSharing"
+            >
+              {{ useStyle ? (ids.length ? '停用原文和表达习惯' : '停用表达习惯') : '取消全部原文勾选' }}
+            </button>
+          </div>
         </div>
         <div aria-live="polite" class="space-y-1">
           <p>生成回复：附带 {{ sharing.reply.count }} 条原文，{{ sharing.reply.characters }} 字{{ useStyle ? '，另附表达习惯摘要' : '' }}。</p>
