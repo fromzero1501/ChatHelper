@@ -24,12 +24,14 @@ const template = compileTemplate({
 })
 assert.deepEqual(template.errors, [])
 
-function mountHistory() {
+function mountHistory(services: Record<string, unknown> = {}, storage?: object) {
+  let storageReads = 0
   const events: string[] = []
   let reads = 0
   let discard = false
   let prompts = 0
   const modules: Record<string, unknown> = {
+    ...services,
     vue: { ...vue, onBeforeUnmount: () => {}, withDirectives: (node: unknown) => node },
     'vue-i18n': { useI18n: () => ({ t: (key: string) => key }) },
     '@/services': {
@@ -53,6 +55,11 @@ function mountHistory() {
       exports,
       require: (id: string) => modules[id] ?? {},
       window: {
+        get localStorage() {
+          storageReads++
+          if (storage) return storage
+          throw new Error('Storage unavailable')
+        },
         confirm() {
           prompts++
           return discard
@@ -90,6 +97,7 @@ function mountHistory() {
     exposed,
     evaluate,
     modules,
+    storageReads: () => storageReads,
     props,
     control,
     click,
@@ -220,4 +228,180 @@ test('撤回选中的原话只保留改写过的手写文字，不保留证据�
   assert.deepEqual([...state.detachedDrafts], ['  保留手写原样  '])
   await click('清除背景')
   assert.equal(state.detachedDrafts.length, 0)
+})
+
+async function preparePastedCorrection() {
+  const { state, click, storageReads } = mountHistory({
+    '../../services/chat-helper/pasted-conversation': await import('../../services/chat-helper/pasted-conversation.ts'),
+    '../../services/chat-helper/history': await import('../../services/chat-helper/history.ts'),
+    '../../services/chat-helper/context-draft': await import('../../services/chat-helper/context-draft.ts'),
+    '../../services/chat-helper/preview': await import('../../services/chat-helper/preview.ts'),
+    '../../services/chat-helper/style-hints': await import('../../services/chat-helper/style-hints.ts'),
+    '../../services/chat-helper/selection-context': await import('../../services/chat-helper/selection-context.ts'),
+    '../../services/chat-helper/profile-session': await import('../../services/chat-helper/profile-session.ts'),
+  })
+  await click('粘贴双方对话 / 截图')
+  state.pasted = '我：进展怎么样？\n对方：周一核对。\n对方：周二答复。'
+  await state.previewLocal()
+  assert.equal(state.snapshot?.status, 'ready')
+  const messages = state.snapshot.selection.messages.slice(-2)
+  assert.equal(messages.length, 2)
+  state.ids = messages.map((message: { messageId: number }) => message.messageId)
+  const observation = {
+    summary: '合成观察',
+    citations: messages.map(({ messageId, content }: { messageId: number; content: string }) => ({
+      messageId,
+      quote: content,
+    })),
+  }
+  state.observations = [{ editing: true, draft: '本次更正', decision: null, observation }]
+  return { state, click, storageReads, messages, observation, row: state.observations[0] }
+}
+
+test('粘贴更正只在当前预览生效，不读取本机纠错库，清除背景后不复用', async () => {
+  const { state, click, storageReads, observation, row } = await preparePastedCorrection()
+
+  // A mismatched quote must leave the correction available for retry.
+  const [citation] = observation.citations
+  const quote = citation.quote
+  citation.quote = '原文中没有这句话'
+  await state.review(row, { action: 'correct', correction: row.draft })
+  assert.equal(state.error, 'changeFailure')
+  assert.equal(row.decision, null)
+  assert.equal(row.editing, true)
+  assert.equal(row.draft, '本次更正')
+  assert.equal(storageReads(), 0)
+
+  citation.quote = quote
+  await state.review(row, { action: 'correct', correction: row.draft })
+  assert.equal(state.error, '')
+  assert.equal(row.decision?.action, 'correct')
+  assert.equal(row.decision.correction, '本次更正')
+  assert.equal(row.editing, false)
+  assert.equal(row.draft, '')
+  assert.equal(storageReads(), 0)
+  await click('清除背景')
+  await click('粘贴双方对话 / 截图')
+  assert.equal(state.snapshot, undefined)
+  assert.equal(state.observations.length, 0)
+  assert.equal(state.pasted, '')
+  assert.equal(storageReads(), 0)
+})
+
+test('等待核对时继续编辑不丢新草稿，撤回原话后迟到的更正不能生效', async () => {
+  const { state, storageReads, messages, row } = await preparePastedCorrection()
+  const firstSave = state.review(row, { action: 'correct', correction: row.draft })
+  assert.equal(state.saving, true)
+  row.draft = '继续编辑的内容'
+  await firstSave
+  assert.equal(row.decision?.correction, '本次更正')
+  assert.equal(row.editing, true)
+  assert.equal(row.draft, '继续编辑的内容')
+
+  const pending = state.review(row, { action: 'correct', correction: row.draft })
+  assert.equal(state.saving, true)
+  state.withdrawMessage(messages[0].messageId)
+  await pending
+  assert.equal(state.saving, false)
+  assert.equal(state.observations.length, 0)
+  assert.deepEqual([...state.detachedDrafts], ['继续编辑的内容'])
+  assert.equal(row.decision.correction, '本次更正')
+  assert.equal(storageReads(), 0)
+})
+
+test('本机会话无法访问存储时不伪装成已保存，也不丢失更正草稿', async () => {
+  const { state, click, storageReads } = mountHistory()
+  await click('选择会话记录')
+  state.snapshot = { status: 'ready', sessionId: 'fixture' }
+  state.observations = [{ editing: true, draft: '保留草稿', decision: null }]
+  const row = state.observations[0]
+  await state.review(row, { action: 'correct', correction: row.draft })
+  assert.equal(storageReads(), 1)
+  assert.equal(state.error, 'unavailable')
+  assert.equal(row.decision, null)
+  assert.equal(row.editing, true)
+  assert.equal(row.draft, '保留草稿')
+  assert.equal(state.saving, false)
+})
+
+test('会话原文重读失败保留草稿，重试可保存，撤回后迟到的核对不得再写入', async () => {
+  const writes: string[] = []
+  let attempts = 0
+  let release!: () => void
+  const pending = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const { selectHistory } = await import('../../services/chat-helper/history.ts')
+  const scope = { sessionId: 'fixture', meId: 'self', otherId: 'peer' }
+  const selection = selectHistory({
+    ...scope,
+    messages: ['周一核对清单。', '周二回复结果。'].map((content, index) => ({
+      sessionId: scope.sessionId,
+      senderId: scope.otherId,
+      speaker: '合成对方',
+      messageId: index + 1,
+      timestamp: index + 1,
+      content,
+    })),
+  })
+  const snapshot = { ...scope, status: 'ready', selection }
+  const { state, click } = mountHistory(
+    {
+      '../../services/chat-helper/selection-context': await import('../../services/chat-helper/selection-context.ts'),
+      '../../services/chat-helper/profile-session': await import('../../services/chat-helper/profile-session.ts'),
+      '../../services/chat-helper/preview': await import('../../services/chat-helper/preview.ts'),
+      '../../services/chat-helper/history-source': {
+        async loadSessionHistoryPreview() {
+          attempts++
+          if (attempts === 1) throw new Error('Read failed')
+          if (attempts === 3) await pending
+          return snapshot
+        },
+      },
+      '../../services/chat-helper/review-vault': {
+        createReviewVault: () => ({
+          async save(_target: unknown, decision: { correction: string }) {
+            writes.push(decision.correction)
+          },
+        }),
+      },
+    },
+    {}
+  )
+  await click('选择会话记录')
+  state.meId = scope.meId
+  state.otherId = scope.otherId
+  state.snapshot = snapshot
+  state.ids = selection.messages.map((message) => message.messageId)
+  const observation = {
+    summary: '合成观察',
+    citations: selection.messages.map(({ messageId, content }) => ({ messageId, quote: content })),
+  }
+  state.observations = [{ editing: true, draft: '原样保留', decision: null, observation }]
+  const row = state.observations[0]
+  const save = () => state.review(row, { action: 'correct', correction: row.draft })
+  await save()
+  assert.equal(attempts, 1)
+  assert.equal(state.error, 'changeFailure')
+  assert.equal(row.editing, true)
+  assert.equal(row.draft, '原样保留')
+  assert.equal(state.saving, false)
+  assert.deepEqual(writes, [])
+
+  await save()
+  assert.equal(state.error, '')
+  assert.equal(row.editing, false)
+  assert.deepEqual(writes, ['原样保留'])
+
+  row.editing = true
+  row.draft = '不应落盘'
+  const retry = save()
+  assert.equal(attempts, 3)
+  state.withdrawMessage(1)
+  release()
+  await retry
+  assert.deepEqual(writes, ['原样保留'])
+  assert.equal(state.observations.length, 0)
+  assert.deepEqual([...state.detachedDrafts], ['不应落盘'])
+  assert.equal(state.saving, false)
 })
