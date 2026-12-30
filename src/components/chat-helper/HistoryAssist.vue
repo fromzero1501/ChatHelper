@@ -41,6 +41,7 @@ const observations = ref<ReviewRow[]>([])
 const saving = ref(false)
 const reviewing = computed(() => saving.value || observations.value.some((row) => row.editing))
 const storageNotice = ref('')
+const pendingReviews = shallowRef<readonly Observation[]>()
 
 function localVault() {
   if (source.value !== 'session') return null
@@ -133,6 +134,7 @@ function invalidate() {
   analysis?.abort()
   analysis = undefined
   pending.value = false
+  pendingReviews.value = undefined
   observations.value = []
   saving.value = false
   storageNotice.value = ''
@@ -163,6 +165,7 @@ watch([ids, useStyle], invalidate, { flush: 'sync' })
 onBeforeUnmount(() => {
   memberRevision++
   revision++
+  pendingReviews.value = undefined
   analysis?.abort()
 })
 
@@ -250,6 +253,54 @@ function stopAnalysis() {
   pending.value = false
 }
 
+async function displayReviews(target: ReadyPreview, bound: readonly Observation[], ticket: number) {
+  if (!bound.length) {
+    error.value = '没有可由两条不同原文支持的观察。'
+    return
+  }
+  const vault = localVault()
+  try {
+    if (source.value === 'session' && !vault) throw new Error('Review storage unavailable')
+    const reviewed = await Promise.all(
+      bound.map(async (observation) => ({
+        observation,
+        decision: vault ? await vault.load(target, observation) : null,
+        editing: false,
+        draft: '',
+      }))
+    )
+    if (ticket !== revision) return
+    pendingReviews.value = undefined
+    storageNotice.value = ''
+    observations.value = reviewed
+  } catch {
+    if (ticket !== revision) return
+    pendingReviews.value = bound
+    storageNotice.value = '无法读取本机纠错，已隐藏本次推测。恢复后可在本机重试，不会再次发送原话。'
+  }
+}
+
+async function retryReviews() {
+  const bound = pendingReviews.value
+  const target = snapshot.value
+  if (!bound || !target || pending.value || reviewing.value || source.value !== 'session') return
+  const ticket = revision
+  pending.value = true
+  error.value = ''
+  try {
+    const context = await approved()
+    if (ticket !== revision) return
+    if (!context || target !== snapshot.value) throw new Error('Selection unavailable')
+    await displayReviews(target, bound, ticket)
+  } catch {
+    if (ticket !== revision) return
+    invalidate()
+    error.value = '无法核对所选原话，请重新预览后再分析。'
+  } finally {
+    if (ticket === revision) pending.value = false
+  }
+}
+
 async function analyze() {
   if (reviewing.value || otherCount.value < 2 || sharing.value.analysis.tooLarge || pending.value) return
   invalidate()
@@ -260,6 +311,10 @@ async function analyze() {
   try {
     const context = await approved()
     if (!context || ticket !== revision) return
+    if (source.value === 'session' && !localVault()) {
+      storageNotice.value = '本机纠错存储不可用，未发送原话。请恢复存储后再分析。'
+      return
+    }
     const { completeDraft } = await import('../../services/chat-helper/draft-client')
     if (ticket !== revision || controller.signal.aborted) return
     const result = await observeSelected(context, completeDraft, controller.signal, props.limits)
@@ -269,28 +324,7 @@ async function analyze() {
     const target = snapshot.value
     if (!target) return
     const bound = bindObservations(target, rows.value, ids.value, result)
-    const vault = localVault()
-    if (source.value === 'session' && !vault) {
-      storageNotice.value = '无法读取本机纠错，已隐藏本次推测。请检查本机存储后重试。'
-      return
-    }
-    let reviewed: ReviewRow[]
-    try {
-      reviewed = await Promise.all(
-        bound.map(async (observation) => ({
-          observation,
-          decision: vault ? await vault.load(target, observation) : null,
-          editing: false,
-          draft: '',
-        }))
-      )
-    } catch {
-      if (ticket === revision) storageNotice.value = '无法读取本机纠错，已隐藏本次推测。请检查本机存储后重试。'
-      return
-    }
-    if (ticket !== revision) return
-    observations.value = reviewed
-    if (!reviewed.length) error.value = '没有可由两条不同原文支持的观察。'
+    await displayReviews(target, bound, ticket)
   } catch {
     if (ticket === revision) error.value = '本次分析未完成，请检查模型和所选消息后重试。'
   } finally {
@@ -371,8 +405,17 @@ async function analyze() {
         <p class="text-gray-500 dark:text-gray-400">原文中的姓名、账号等个人信息不会自动删除。</p>
       </section>
       <button type="button" :disabled="reviewing || pending || sharing.analysis.tooLarge || otherCount < 2" class="text-primary-600 disabled:opacity-50" @click="analyze">分析对方的 {{ otherCount }} 条发言（至少两条）</button>
-      <button v-if="pending && snapshot" type="button" class="ml-3 rounded border px-2 py-1 text-xs" @click="stopAnalysis">停止分析</button>
+      <button v-if="pending && snapshot && !pendingReviews" type="button" class="ml-3 rounded border px-2 py-1 text-xs" @click="stopAnalysis">停止分析</button>
       <p v-if="storageNotice" role="status">{{ storageNotice }}</p>
+      <button
+        v-if="pendingReviews"
+        type="button"
+        :disabled="pending"
+        class="text-primary-600 disabled:opacity-50"
+        @click="retryReviews"
+      >
+        {{ pending ? '正在核对原话…' : '仅重试读取本机纠错' }}
+      </button>
       <p v-if="reviewing" role="status" class="text-xs text-gray-600 dark:text-gray-300">
         {{ saving ? '正在处理本机决定…' : '请先保存或取消手写更正，再重新预览或分析。' }}
       </p>
