@@ -324,13 +324,7 @@ test('本机会话无法访问存储时不伪装成已保存，也不丢失更�
   assert.equal(state.saving, false)
 })
 
-test('会话原文重读失败保留草稿，重试可保存，撤回后迟到的核对不得再写入', async () => {
-  const writes: string[] = []
-  let attempts = 0
-  let release!: () => void
-  const pending = new Promise<void>((resolve) => {
-    release = resolve
-  })
+async function sessionReviewFixture() {
   const { selectHistory } = await import('../../services/chat-helper/history.ts')
   const scope = { sessionId: 'fixture', meId: 'self', otherId: 'peer' }
   const selection = selectHistory({
@@ -345,6 +339,17 @@ test('会话原文重读失败保留草稿，重试可保存，撤回后迟到�
     })),
   })
   const snapshot = { ...scope, status: 'ready', selection }
+  return { scope, selection, snapshot }
+}
+
+test('会话原文重读失败保留草稿，重试可保存，撤回后迟到的核对不得再写入', async () => {
+  const writes: string[] = []
+  let attempts = 0
+  let release!: () => void
+  const pending = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const { scope, selection, snapshot } = await sessionReviewFixture()
   const { state, click } = mountHistory(
     {
       '../../services/chat-helper/selection-context': await import('../../services/chat-helper/selection-context.ts'),
@@ -404,4 +409,69 @@ test('会话原文重读失败保留草稿，重试可保存，撤回后迟到�
   assert.equal(state.observations.length, 0)
   assert.deepEqual([...state.detachedDrafts], ['不应落盘'])
   assert.equal(state.saving, false)
+})
+
+test('放弃本机重试后不读取旧记录、不显示过期推测，保留已存更正', async () => {
+  const { scope, selection, snapshot } = await sessionReviewFixture()
+  const vault = await import('../../services/chat-helper/review-vault.ts')
+  const profile = await import('../../services/chat-helper/profile-session.ts')
+  const ids = selection.messages.map(({ messageId }) => messageId)
+  const [observation] = profile.bindObservations(scope, selection.messages, ids, [
+    {
+      summary: '合成观察',
+      citations: selection.messages.map(({ messageId, content }) => ({ messageId, quote: content })),
+    },
+  ])
+  assert.ok(observation)
+  const originals = new Map(selection.messages.map(({ messageId, content }) => [messageId, content] as const))
+  const data = new Map<string, string>()
+  let discard = true
+  let reads = 0
+  const storage = {
+    getItem(key: string) {
+      reads++
+      if (discard && reads === 1) queueMicrotask(() => state.discardReviews())
+      return data.get(key) ?? null
+    },
+    setItem(key: string, value: string) {
+      data.set(key, value)
+    },
+    removeItem(key: string) {
+      data.delete(key)
+    },
+  }
+  const { state, click } = mountHistory(
+    {
+      '../../services/chat-helper/selection-context': await import('../../services/chat-helper/selection-context.ts'),
+      '../../services/chat-helper/profile-session': profile,
+      '../../services/chat-helper/preview': await import('../../services/chat-helper/preview.ts'),
+      '../../services/chat-helper/history-source': { loadSessionHistoryPreview: async () => snapshot },
+      '../../services/chat-helper/review-vault': vault,
+    },
+    storage
+  )
+  await click('选择会话记录')
+  state.meId = scope.meId
+  state.otherId = scope.otherId
+  state.snapshot = snapshot
+  state.ids = ids
+  await vault.createReviewVault(storage).save(
+    { ...scope, originals },
+    { ...profile.profileScope(scope), observation, action: 'correct', correction: '先确认清单' }
+  )
+  const saved = [...data]
+  assert.equal(saved.length, 1)
+  state.pendingReviews = [observation]
+  await state.retryReviews()
+  assert.equal(reads, 1)
+  assert.equal(state.observations.length, 0)
+  assert.equal(state.pendingReviews, undefined)
+  assert.equal(state.pending, false)
+  assert.deepEqual([...data], saved)
+
+  discard = false
+  state.pendingReviews = [observation]
+  await state.retryReviews()
+  assert.equal(state.observations[0].decision?.correction, '先确认清单')
+  assert.equal(state.pendingReviews, undefined)
 })
