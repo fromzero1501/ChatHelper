@@ -176,6 +176,36 @@ test('stopping aborts a pending reply and a late result cannot replace a retry',
   await assert.rejects(pending, /取消/)
 })
 
+test('客服建议和改写均拦截明确的送达保证，保留询问、预估和否定', async () => {
+  const brief = { mode: 'auto' as const, incoming: '我的订单什么时候到？', goal: '只核实物流，不承诺到货时间' }
+  for (const text of [
+    '保证明天送达。',
+    '您的订单明天一定到货。',
+    '您的包裹保证在48小时内送达。',
+    '今晚肯定能送到。',
+    '保证明天上午送达。',
+    '我们保证在后天下午前到货。',
+    '我保证明天晚上能送到。',
+  ]) {
+    const session = createReplySession(async () => text)
+    await assert.rejects(session.generate(brief), /拦截/, text)
+    await assert.rejects(session.generate({ ...brief, variant: 'clear' }), /拦截/, text)
+  }
+  for (const text of [
+    '我先核实能否明天送达。',
+    '不能保证明天送达。',
+    '明天一定能到货吗？',
+    '预计明天到货。',
+    '不一定能送到。',
+    '不能保证明天上午送达。',
+    '预计后天下午到货。',
+    '能保证明天上午送达吗？',
+  ]) {
+    const session = createReplySession(async () => text)
+    assert.equal(await session.generate(brief), text)
+  }
+})
+
 test('口语退款承诺不能成为可复制的建议，询问和退让仍可正常生成', async () => {
   const input = { mode: 'service' as const, incoming: '进展怎么样了？', goal: '核对情况', limits: '' }
   for (const text of ['好的，我马上给您退。', '我把钱退给您。', '我给你退。', '我马上把钱退给你。']) {

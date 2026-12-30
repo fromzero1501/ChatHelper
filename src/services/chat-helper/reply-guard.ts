@@ -36,6 +36,11 @@ const lead = `(?:已经?|已|会|能|可以|一定|肯定|保证|必须|负责|�
 
 const paymentAction = '(?:付(?!诸行动|出(?:了|过)?(?:更多|很多|不少|这么多|那么多|一点|一些|大量|自己的)?(?:时间|精力|心血|努力|耐心|真心|感情|关心|爱|陪伴))|支付(?=$|给|了|完|尾款|定金|订金|货款|全款|款项|费用|运费|差价|押金|首款|首付|余款|人民币|[¥￥0-9一二三四五六七八九十百千万两])|转账|打款|结账|买单|把钱(?:转|付|打)给)'
 const shippingAction = '(?:发货|代发货|代发|寄出|寄走|发出|补发|重发|发走|发出去|发给你|发给您)'
+const deliveryTime = '(?:(?:今天|明天|后天)(?:早上|上午|中午|下午|晚上)?前?|今晚|明早|明晚|[0-9一二两三四五六七八九十]+(?:小时|天)内)'
+const deliveryPromise = new RegExp(
+  `(?:保证|确保|承诺|一定|肯定|必定)(?:会|能|可以)?(?:在?${deliveryTime})?(?:就|会|能|可以)?(?:准时|按时)?(?:送达|到货|送到)(?!时间|日期|通知)`,
+  'u'
+)
 const moneyAmount = '(?:[你您]?(?:[¥￥]?\\d+(?:\\.\\d+)?|[零〇一二三四五六七八九十百千万两]+)(?:元|块|圆))'
 const compensationAction = `(?:赔偿|赔付|补偿|赔你|赔给您|赔给你|赔钱|赔给|赔${moneyAmount})`
 const refundItem = '(?:差价|运费(?!险)|押金|定金)'
@@ -56,6 +61,7 @@ const patterns: Record<CommitmentKind, RegExp[]> = {
     /安排(?:付款|转账|打款)/u,
   ],
   shipping: [
+    deliveryPromise,
     new RegExp(`${subject}${lead}${target}?${shippingAction}`, 'u'),
     new RegExp(`${target}${shippingAction}`, 'u'),
     new RegExp(`${time}${lead}${target}?${shippingAction}`, 'u'),
