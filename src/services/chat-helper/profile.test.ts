@@ -19,6 +19,23 @@ test('shows an inference only with two distinct source messages and deduplicates
   assert.deepEqual(results[0].citations, [a, b])
 })
 
+test('counts distinct verified originals, not copies or necessarily distinct excerpts', () => {
+  const copy = { ...a, messageId: 5, quote: '清单' }
+  const other = { ...a, messageId: 6, quote: '清单' }
+  const sources = [
+    ...messages,
+    { ...scope, messageId: 5, content: `  ${a.quote}  ` },
+    { ...scope, messageId: 6, content: '请补充清单里的数量' },
+  ]
+  const review = (citations: (typeof a)[]) => reviewObservations(scope, sources, [{ ...claim, citations }])
+  assert.deepEqual(review([a, copy]), [])
+  const [checked] = review([a, copy, other])
+  assert.equal(checked.distinctMessages, 2)
+  assert.deepEqual(checked.citations, [a, other])
+  assert.equal(review([copy, other]).length, 1)
+  assert.deepEqual(review([a, other, { ...copy, quote: '不存在的摘录' }]), [])
+})
+
 test('does not silently drop bad evidence from an otherwise supported claim', () => {
   for (const extra of [c, d, { ...a, quote: '先发清单再付款' }]) {
     assert.deepEqual(reviewObservations(scope, messages, [{ ...claim, citations: [a, b, extra] }]), [])

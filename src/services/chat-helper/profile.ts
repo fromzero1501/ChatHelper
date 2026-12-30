@@ -30,17 +30,25 @@ export function reviewObservations(
     const summary = item.summary.trim()
     if (!summary || seen.has(summary) || item.citations.length < 2) continue
     const matched = new Map<number, EvidenceCitation>()
+    const originals = new Set<string>()
     let invalid = false
     for (const citation of item.citations) {
       if (
         !citation || citation.sessionId !== scope.sessionId || citation.speaker !== scope.speaker ||
-        typeof citation.quote !== 'string' || !Number.isSafeInteger(citation.messageId) ||
-        !verifyEvidence(citation, messages).ok
+        typeof citation.quote !== 'string' || !Number.isSafeInteger(citation.messageId)
       ) {
         invalid = true
         break
       }
-      if (!matched.has(citation.messageId)) {
+      const evidence = verifyEvidence(citation, messages)
+      if (!evidence.ok) {
+        invalid = true
+        break
+      }
+      // Validate every citation, including copies. Only full source texts count independently.
+      const original = evidence.message.content.trim()
+      if (!originals.has(original)) {
+        originals.add(original)
         matched.set(citation.messageId, {
           sessionId: scope.sessionId, speaker: scope.speaker, messageId: citation.messageId, quote: citation.quote,
         })
