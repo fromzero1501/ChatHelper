@@ -14,7 +14,7 @@ export type StoredReviewDecision =
 export interface ReviewVault {
   /** Callers must ask for confirmation in the UI before saving explicit handwritten correction text. */
   save(target: ReviewVaultTarget, decision: ReviewDecision): Promise<void>
-  /** Reads exactly one record by its digest key; missing or corrupt records return null. */
+  /** Reads one digest key. Only a missing record returns null; unreadable records reject. */
   load(target: ReviewVaultTarget, observation: Observation): Promise<StoredReviewDecision | null>
   /** Removes exactly one record by its digest key. */
   delete(target: ReviewVaultTarget, observation: Observation): Promise<void>
@@ -99,8 +99,7 @@ function saveSnapshot(target: ReviewVaultTarget, decision: ReviewDecision) {
   }
 }
 
-function parseStored(raw: string | null): StoredReviewDecision | null {
-  if (raw === null) return null
+function parseStored(raw: string): StoredReviewDecision | null {
   let value: unknown
   try {
     value = JSON.parse(raw)
@@ -168,7 +167,11 @@ export function createReviewVault(storage: ReviewVaultStorage): ReviewVault {
       const payload = readPayload(target, observation)
       return serialized(storage, async () => {
         const key = await keyFor(payload)
-        return parseStored(storage.getItem(key))
+        const raw = storage.getItem(key)
+        if (raw === null) return null
+        const decision = parseStored(raw)
+        if (!decision) throw new Error('Invalid stored review decision')
+        return decision
       })
     },
     async delete(target, observation) {

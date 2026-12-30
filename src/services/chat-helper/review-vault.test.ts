@@ -161,8 +161,9 @@ test('rejects corrupt stored records and keeps other records readable', async ()
   await vault.save(target, decisionFor(target, 'correct', '明确的更正'))
   const entry = [...store.data.entries()][0]
   assert.ok(entry)
-  const [key] = entry
+  const [key, original] = entry
   const corrupt = [
+    '',
     '{',
     'null',
     '[]',
@@ -174,10 +175,20 @@ test('rejects corrupt stored records and keeps other records readable', async ()
     JSON.stringify({ v: 1, action: 'correct', correction: 'ok', sessionId: 'chat-a' }),
     JSON.stringify({ v: 1, action: 'correct', correction: 'ok', summary: '模型推测' }),
   ]
+  store.calls.length = 0
   for (const raw of corrupt) {
     store.data.set(key, raw)
-    assert.equal(await vault.load(target, observation), null, raw)
+    await assert.rejects(vault.load(target, observation), {
+      message: 'Invalid stored review decision',
+    })
+    assert.equal(store.data.get(key), raw)
   }
+  assert.deepEqual(store.calls, corrupt.map(() => `get:${key}`))
+  store.data.set(key, original)
+  assert.deepEqual(await vault.load(target, observation), {
+    action: 'correct',
+    correction: '明确的更正',
+  })
 
   const otherTarget: ReviewVaultTarget = { ...target, otherId: 3 }
   const otherObservation = observationFor(otherTarget)
@@ -186,6 +197,25 @@ test('rejects corrupt stored records and keeps other records readable', async ()
   assert.deepEqual(await vault.load(otherTarget, otherObservation), { action: 'reject' })
   await vault.delete(target, observation)
   assert.equal(store.data.has(key), false)
+})
+
+test('recovers a saved rejection after a temporary storage failure without rewriting it', async () => {
+  const store = memoryStorage()
+  const observation = observationFor(target)
+  await createReviewVault(store.storage).save(target, decisionFor(target, 'reject'))
+  let unavailable = true
+  const vault = createReviewVault({
+    ...store.storage,
+    getItem(key) {
+      if (unavailable) throw new Error('Storage unavailable')
+      return store.storage.getItem(key)
+    },
+  })
+  store.calls.length = 0
+  await assert.rejects(vault.load(target, observation), /Storage unavailable/)
+  unavailable = false
+  assert.deepEqual(await vault.load(target, observation), { action: 'reject' })
+  assert.deepEqual(store.calls, [`get:${[...store.data.keys()][0]}`])
 })
 
 test('captures the target and decision at call time instead of using mutated objects', async () => {
