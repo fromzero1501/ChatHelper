@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { draftWithHistory, sharingSummary, observeSelected, hasIndependentSources } from './context-draft.ts'
+import { draftWithHistory, sharingSummary, observeSelected, hasIndependentSources, hasPrivateAnalysisContent } from './context-draft.ts'
 import { makeLocalPreview } from './preview.ts'
 
 const ids = { sessionId: 'hidden-session', otherId: 'hidden-peer', meId: 'hidden-owner' }
@@ -134,6 +134,19 @@ test('a long personal message cannot block analysis or enter the peer-only reque
     return JSON.stringify({ observations: [] })
   }, signal)
   assert.equal(shared, true)
+})
+
+test('analysis warns only about private material that would reach the model', () => {
+  const rows = [
+    ...approved,
+    { role: 'other' as const, content: '> 第三人: 另一个报价\n收到' },
+  ]
+  assert.equal(hasPrivateAnalysisContent(rows, '清单'), true)
+  assert.equal(hasPrivateAnalysisContent(rows, '知道了'), false)
+  assert.equal(hasPrivateAnalysisContent(rows, '另一个报价'), false)
+  assert.equal(hasPrivateAnalysisContent(rows, '不应进入请求'), false)
+  assert.equal(hasPrivateAnalysisContent(rows, ''), false)
+  assert.equal(hasPrivateAnalysisContent([], '清单'), false)
 })
 
 test('sharing preview distinguishes exact limits and an empty selection', () => {

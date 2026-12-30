@@ -41,7 +41,7 @@ export function reviewObservations(
         break
       }
       const evidence = verifyEvidence(citation, messages)
-      if (!evidence.ok) {
+      if (!evidence.ok || evidence.message.content === null) {
         invalid = true
         break
       }

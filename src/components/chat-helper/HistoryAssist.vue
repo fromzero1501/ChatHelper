@@ -3,7 +3,13 @@ import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useDataService, useMessageService } from '@/services'
 import { loadSessionHistoryPreview } from '../../services/chat-helper/history-source'
 import { confirmSelection, refreshSelection, type ReadyPreview } from '../../services/chat-helper/selection-context'
-import { hasIndependentSources, observeSelected, sharingSummary, type ApprovedContext } from '../../services/chat-helper/context-draft'
+import {
+  hasIndependentSources,
+  hasPrivateAnalysisContent,
+  observeSelected,
+  sharingSummary,
+  type ApprovedContext,
+} from '../../services/chat-helper/context-draft'
 import { isProfileSource, makeLocalPreview } from '../../services/chat-helper/preview'
 import { buildStyleHints } from '../../services/chat-helper/style-hints'
 import { parsePastedConversation, PastedConversationError } from '../../services/chat-helper/pasted-conversation'
@@ -100,6 +106,12 @@ const selected = computed(() => {
 const sharing = computed(() => sharingSummary(selected.value))
 const otherCount = computed(() => sharing.value.analysis.count)
 const hasEvidence = computed(() => hasIndependentSources(selected.value))
+const privateConflict = computed(() =>
+  !sharing.value.analysis.tooLarge && hasPrivateAnalysisContent(selected.value, props.limits)
+)
+const analysisDisabled = computed(() =>
+  reviewing.value || pending.value || sharing.value.analysis.tooLarge || !hasEvidence.value || privateConflict.value
+)
 
 // Look up the entire approved remark, not just the span selected by the model.
 const sourceMessages = computed(() => {
@@ -332,7 +344,7 @@ async function retryReviews() {
 }
 
 async function analyze() {
-  if (pendingReviews.value || reviewing.value || !hasEvidence.value || sharing.value.analysis.tooLarge || pending.value) return
+  if (pendingReviews.value || analysisDisabled.value) return
   invalidate()
   const ticket = revision
   const controller = new AbortController()
@@ -483,13 +495,16 @@ async function analyze() {
         <p v-if="otherCount >= 2 && !hasEvidence" role="status" class="text-xs text-gray-600 dark:text-gray-300">
           勾选的对方发言内容相同。请再选一条不同的原话，才能分析。
         </p>
+          <p v-if="privateConflict" role="status" class="text-amber-700 dark:text-amber-300">
+            所选对方发言与私密限制有重合，已暂停分析。请取消勾选相关发言。
+          </p>
           <p v-if="sharing.reply.tooLarge" class="text-amber-700 dark:text-amber-300">
             {{ sharing.analysis.tooLarge ? '回复和分析都已超限' : '回复背景已超限' }}，请缩减到 {{ sharing.messageLimit }} 条、{{ sharing.characterLimit }} 字以内。
           </p>
         </div>
         <p class="text-gray-500 dark:text-gray-400">原文中的姓名、账号等个人信息不会自动删除。</p>
       </section>
-      <button v-if="!pendingReviews" type="button" :disabled="reviewing || pending || sharing.analysis.tooLarge || !hasEvidence" class="text-primary-600 disabled:opacity-50" @click="analyze">分析对方的 {{ otherCount }} 条发言（至少两条）</button>
+      <button v-if="!pendingReviews" type="button" :disabled="analysisDisabled" class="text-primary-600 disabled:opacity-50" @click="analyze">分析对方的 {{ otherCount }} 条发言（至少两条）</button>
       <button v-if="pending && snapshot && !pendingReviews" type="button" class="ml-3 rounded border px-2 py-1 text-xs" @click="stopAnalysis">停止分析</button>
       <p v-if="storageNotice" role="status">{{ storageNotice }}</p>
       <button

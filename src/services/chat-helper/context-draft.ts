@@ -30,6 +30,11 @@ export function hasIndependentSources(rows: readonly SharedRow[]): boolean {
   return false
 }
 
+export function hasPrivateAnalysisContent(rows: readonly SharedRow[], limits: string): boolean {
+  if (!limits.trim()) return false
+  return rows.some((row) => isProfileSource(row) && overlapsPrivate(row.content, limits))
+}
+
 export function sharingSummary(rows: readonly SharedRow[]) {
   function measure(selected: readonly SharedRow[]) {
     const count = selected.length
@@ -86,7 +91,7 @@ export async function observeSelected(
     (row) => approvedIds.has(row.messageId) && isProfileSource(row)
   )
   if (!hasIndependentSources(rows)) throw new Error('请至少勾选两条内容不同、不含引用的对方发言。')
-  if (rows.some((row) => overlapsPrivate(row.content, limits))) throw new Error('请取消包含私密限制的记录。')
+  if (hasPrivateAnalysisContent(rows, limits)) throw new Error('请取消包含私密限制的记录。')
   if (signal.aborted) throw new Error('已取消分析。')
   const request = buildObservationRequest(
     { sessionId: 'local', senderId: 'peer' },
