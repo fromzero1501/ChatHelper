@@ -46,6 +46,15 @@ describe('routing realistic conversations without manual switching', () => {
     ['谈价前能讲讲售后吗？', '', 'service'],
     ['我要退款', '先跟对方道歉', 'relationship'],
     ['你能便宜一点吗', '请帮我自然回复', 'negotiation'],
+    ['你能少说两句吗？我不想再吵架了', '', 'relationship'],
+    ['客户问能少放点糖吗', '', 'service'],
+    ['还能再少一点吗？', '', 'negotiation'],
+    ['能少收点运费吗？', '', 'negotiation'],
+    ['能少多少？', '', 'negotiation'],
+    ['能少五十块吗？', '', 'negotiation'],
+    ['还能少 ５０ 吗？', '', 'negotiation'],
+    ['可以再少点不？', '', 'negotiation'],
+    ['能少两次争吵吗？', '', 'relationship'],
     ['今天晚上有空吗？', '', 'relationship'],
   ] as const)('routes %s by the immediate objective', (incoming, goal, expected) => {
     expect(selectExpert({ mode: 'auto', incoming, goal })).toBe(expected)
