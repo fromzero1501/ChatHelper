@@ -42,6 +42,7 @@ const saving = ref(false)
 // Plain text only: never keep a withdrawn citation, observation or contact identifier.
 const detachedDrafts = shallowRef<string[]>([])
 const reviewing = computed(() => saving.value || observations.value.some((row) => row.editing))
+const transcriptLocked = computed(() => reviewing.value || detachedDrafts.value.length > 0)
 const storageNotice = ref('')
 const pendingReviews = shallowRef<readonly Observation[]>()
 
@@ -393,8 +394,12 @@ async function analyze() {
       <HistoryScopePicker v-model:me-id="meId" v-model:other-id="otherId" :members="members" :busy="pending || loadingMembers || reviewing" :selected-count="ids.length" @preview="previewLocal" />
     </template>
     <template v-if="source === 'paste'">
-      <LocalScreenshot ref="screenshot" :reviewing="reviewing" @append="appendTranscript" />
-      <textarea @paste="screenshot?.paste($event)" v-model="pasted" class="w-full rounded-lg border p-2 dark:bg-transparent" rows="4" aria-label="双方对话" placeholder="每行以 我： 或 对方： 开头，预览最近 100 条" />
+      <LocalScreenshot ref="screenshot" :transcript-locked="transcriptLocked" @append="appendTranscript" />
+      <p v-if="transcriptLocked" role="status" class="text-xs text-gray-600 dark:text-gray-300">
+        <template v-if="reviewing">请先保存或取消手写更正，再修改对话或添加截图文字。</template>
+        <template v-else>如需保留更正，请先复制下方的临时文字。主动丢弃后即可修改对话或添加截图文字。</template>
+      </p>
+      <textarea @paste="screenshot?.paste($event)" v-model="pasted" :readonly="transcriptLocked" class="w-full rounded-lg border p-2 dark:bg-transparent" rows="4" aria-label="双方对话" placeholder="每行以 我： 或 对方： 开头，预览最近 100 条" />
       <button type="button" :disabled="reviewing" class="text-primary-600 disabled:opacity-50" @click="previewLocal">本机预览</button>
     </template>
     <template v-if="snapshot">
