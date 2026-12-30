@@ -109,6 +109,45 @@ function mountHistory(services: Record<string, unknown> = {}, storage?: object) 
   }
 }
 
+test('截图追加超限保留原勾选，成功后撤销旧预览和核对中的授权', async () => {
+  const pasted = await import('../../services/chat-helper/pasted-conversation.ts')
+  const { transcribeLines } = await import('../../services/chat-helper/screenshot.ts')
+  const { state, click, events } = mountHistory({
+    '../../services/chat-helper/pasted-conversation': pasted,
+    '../../services/chat-helper/history': await import('../../services/chat-helper/history.ts'),
+    '../../services/chat-helper/selection-context': await import('../../services/chat-helper/selection-context.ts'),
+  })
+  await click('粘贴双方对话 / 截图')
+  const original = Array.from({ length: pasted.MAX_PASTED_LINES - 1 }, () => '对方：合成来信').join('\n')
+  state.pasted = original
+  await state.previewLocal()
+  const id = state.snapshot.selection.messages.at(-1).messageId
+  state.ids = [id]
+  const prior = await state.approved()
+  assert.ok(prior?.consent)
+  const start = events.length
+  const lines = [
+    { side: '我' as const, text: '我来核实' },
+    { side: '对方' as const, text: '再确认一下' },
+  ]
+  assert.ok(state.appendTranscript(transcribeLines(lines)))
+  assert.equal(state.pasted, original)
+  assert.deepEqual([...state.ids], [id])
+  assert.deepEqual((await state.approved())?.consent, prior.consent)
+  assert.ok(!events.slice(start).includes('invalidate'))
+
+  const pending = state.approved()
+  assert.equal(state.appendTranscript(transcribeLines(lines.slice(0, 1))), '')
+  await assert.rejects(pending)
+  assert.ok(events.slice(start).includes('invalidate'))
+  assert.ok(!state.snapshot)
+  assert.equal(state.ids.length, 0)
+  assert.equal(await state.approved(), undefined)
+  await state.previewLocal()
+  assert.equal(state.snapshot.selection.messages.at(-1).messageId, id + 1)
+  assert.equal(await state.approved(), undefined)
+})
+
 test('取消切换保留未追加的截图校对，不读取成员；确认后才清除并切换', async () => {
   const panel = mountHistory()
   await panel.click('粘贴双方对话 / 截图')
