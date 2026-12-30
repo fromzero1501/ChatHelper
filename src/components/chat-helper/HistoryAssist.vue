@@ -54,6 +54,7 @@ async function review(row: ReviewRow, decision: StoredReviewDecision | null) {
   const target = snapshot.value
   if (!target || saving.value || !observations.value.includes(row)) return
   const ticket = revision
+  const submittedDraft = row.draft
   saving.value = true
   error.value = ''
   try {
@@ -73,8 +74,11 @@ async function review(row: ReviewRow, decision: StoredReviewDecision | null) {
     }
     if (ticket !== revision) return
     row.decision = decision
-    row.editing = false
-    row.draft = ''
+    // Saving can finish after the user has started a second correction.
+    if (row.draft === submittedDraft) {
+      row.editing = false
+      row.draft = ''
+    }
   } catch {
     if (ticket === revision) error.value = '未能更改决定，请重新核对原文和本机存储。'
   } finally {
