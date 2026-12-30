@@ -481,6 +481,56 @@ test('放弃本机重试后不读取旧记录、不显示过期推测，保留�
   assert.equal(state.pendingReviews, undefined)
 })
 
+test('原文已核对但更正尚未写入时撤回，保留原决定和未保存草稿', async () => {
+  const { scope, selection, snapshot, profile, ids, observation } = await sessionReviewObservation()
+  const vault = await import('../../services/chat-helper/review-vault.ts')
+  const originals = new Map(selection.messages.map(({ messageId, content }) => [messageId, content] as const))
+  const target = { ...scope, originals }
+  const data = new Map<string, string>()
+  const storage = {
+    getItem: (key: string) => data.get(key) ?? null,
+    setItem: (key: string, value: string) => data.set(key, value),
+    removeItem: (key: string) => data.delete(key),
+  }
+  const local = vault.createReviewVault(storage)
+  await local.save(target, { ...profile.profileScope(scope), observation, action: 'reject' })
+  const { state, click } = mountHistory(
+    {
+      '../../services/chat-helper/selection-context': await import('../../services/chat-helper/selection-context.ts'),
+      '../../services/chat-helper/profile-session': profile,
+      '../../services/chat-helper/preview': await import('../../services/chat-helper/preview.ts'),
+      '../../services/chat-helper/history-source': { loadSessionHistoryPreview: async () => snapshot },
+      '../../services/chat-helper/review-vault': {
+        ...vault,
+        createReviewVault: () => ({
+          ...local,
+          save(...args: Parameters<typeof local.save>) {
+            const pending = local.save(...args)
+            state.withdrawMessage(ids[0])
+            return pending
+          },
+        }),
+      },
+    },
+    storage
+  )
+  await click('选择会话记录')
+  state.meId = scope.meId
+  state.otherId = scope.otherId
+  state.snapshot = snapshot
+  state.ids = ids
+  const draft = '先核对清单，再确认时间'
+  state.observations = [{ observation, decision: { action: 'reject' }, editing: true, draft }]
+  await state.review(state.observations[0], { action: 'correct', correction: draft })
+
+  assert.deepEqual([...state.ids], ids.slice(1))
+  assert.deepEqual([...state.detachedDrafts], [draft])
+  assert.equal(state.observations.length, 0)
+  assert.equal(state.saving, false)
+  assert.deepEqual(await local.load(target, observation), { action: 'reject' })
+  assert.equal(data.size, 1)
+})
+
 test('原话核对失败后不能复用待重试的观察，也不查询本机更正', async () => {
   const { scope, selection, snapshot, profile, ids, observation } = await sessionReviewObservation()
   const vault = await import('../../services/chat-helper/review-vault.ts')
