@@ -57,9 +57,8 @@ export interface HistoryPreviewServices {
 }
 
 const DEFAULT_LIMIT = 20
-// Raw service rows can include system messages, non-text rows, or other members
-// that selectHistory drops; overfetch so the filtered preview can still fill the
-// requested window.
+// Overfetch because the adapter excludes non-text records and selectHistory
+// only retains quotable messages from the two participants.
 const FETCH_FACTOR = 4
 
 function normalizeText(value: unknown): string {
@@ -152,11 +151,24 @@ function sameMessageRow(left: MessageRecord, right: MessageRecord): boolean {
   )
 }
 
+// MessageType.TEXT in packages/shared-types. Other types may carry notices,
+// recalled content or serialized quotes under a real participant’s account.
+const TEXT_MESSAGE_TYPE = 0
+
 function mergeRows(...groups: readonly (readonly MessageRecord[])[]): MessageRecord[] {
+  // If the two reads disagree on type, never revive an earlier text snapshot.
+  const excluded = new Set<number>()
+  for (const group of groups) {
+    for (const row of group) {
+      if (row.type !== TEXT_MESSAGE_TYPE) excluded.add(row.id)
+    }
+  }
+
   const result: MessageRecord[] = []
   const firstById = new Map<number, MessageRecord>()
   for (const group of groups) {
     for (const row of group) {
+      if (excluded.has(row.id)) continue
       const first = firstById.get(row.id)
       if (first && sameMessageRow(first, row)) continue
       if (!first) firstById.set(row.id, row)

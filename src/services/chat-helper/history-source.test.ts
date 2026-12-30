@@ -118,6 +118,35 @@ function stubServices(options: {
   return { services, calls }
 }
 
+test('only participant text survives recent and search, including conflicting recall records', async () => {
+  const members = [member(1, 'owner-p', '阿明'), member(2, 'other-p', '阿明')]
+  const mine = message(1, 1, 'owner-p', '阿明', 10, '确认时间')
+  const theirs = message(2, 2, 'other-p', '阿明', 20, '确认地址')
+  const recalled = message(3, 2, 'other-p', '阿明', 30, '确认订单')
+  const excluded = [1, 5, 25, 80, 81, 99, 101].map((type, i) => ({
+    ...(i % 2 ? mine : theirs),
+    id: 10 + i,
+    type,
+  }))
+  const { services } = stubServices({
+    session: session(),
+    members,
+    recent: [mine, recalled, ...excluded.slice(0, 4)],
+    search: [theirs, { ...recalled, type: 81 }, ...excluded.slice(4)],
+  })
+
+  const result = await loadSessionHistoryPreview({ sessionId: SESSION_ID, keywords: ['确认'] }, services)
+  assert.equal(result.status, 'ready')
+  if (result.status !== 'ready') return
+  assert.deepEqual(
+    result.selection.messages.map((row) => [row.messageId, row.role]),
+    [
+      [1, 'me'],
+      [2, 'other'],
+    ]
+  )
+})
+
 test('loads a private chat preview through the real service contract and reuses history selection', async () => {
   const members = [
     member(1, 'owner-p', '阿明'),
