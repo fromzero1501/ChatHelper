@@ -37,6 +37,18 @@ test('incoming claims cannot authorize a new payment commitment', async () => {
   assert.equal(await question.generate(input), '可以晚点付款吗？')
 })
 
+test('shipping inquiries and declined compensation route by the requested action', async () => {
+  const { selectExpert } = await import('./brief.ts')
+  for (const incoming of ['发货了吗？', '怎么还没发货', '我的订单什么时候到', '快递单号']) {
+    assert.equal(selectExpert({ mode: 'auto', goal: '', incoming }), 'service', incoming)
+  }
+  for (const goal of ['不要赔偿，只要他道歉', '不要赔付，想和好']) {
+    assert.equal(selectExpert({ mode: 'auto', goal, incoming: '发货了吗？' }), 'relationship')
+  }
+  assert.equal(selectExpert({ mode: 'auto', goal: '谈价', incoming: '发货了吗？' }), 'negotiation')
+  assert.equal(selectExpert({ mode: 'negotiation', goal: '', incoming: '快递单号' }), 'negotiation')
+})
+
 test('private amounts and phrases stay local despite display precision or spaced instructions', async () => {
   let calls = 0
   const session = createReplySession(async () => {

@@ -165,7 +165,12 @@ export function reviewDraftPrice(
   // Multiple figures, fees, ranges and unit prices cannot be compared as a single total.
   if (/[零〇一二三四五六七八九十百千亿两半几数]+(?:元|块|圆)|[约余多折起至]|以上|以下|至少|最多|超过|不到|左右|大概|另加|运费|邮费|定金|订金|尾款|补差|分期|每|单价|含税|不含|外币|美元|美金|日元|韩元|欧元|港元|加元|澳元|新台币|港币|英镑|[$€£%+~–—负-]/u.test(value)) return 'manual_review'
   // Additional fees, mixed currencies and quantities are not a single comparable total.
-  if (/(?:另(?:计|付|收|算|议)|余款|尾款|到付|邮资|加急费|安装费|上楼费|手续费|包装费|服务费|税费|运费|差价|首付|首款|分批|分次|押金|预付|预售|订金|按件|每件|美元|欧元|日元|港币|港元|美金|英镑|外币|USD|JPY|EUR|GBP|HKD|CAD|AUD|USDT)/iu.test(value)) {
+  // Remove spaces only for qualifiers; separate numeric figures must stay separate.
+  const qualifiers = value.replace(/\s+/gu, '')
+  if (/[零〇一二三四五六七八九十百千万亿两半几数]+(?:件|盒|套|份|箱|包|捆|台|个|瓶|袋|斤|公斤|千克|公里|小时|分钟|平方米|立方米)/u.test(qualifiers)) {
+    return 'manual_review'
+  }
+  if (/(?:另(?:计|付|收|算|议)|余款|尾款|到付|邮资|快递费|配送费|加急费|安装费|上楼费|手续费|包装费|服务费|税费|运费|差价|首付|首款|分批|分次|押金|预付|预售|订金|按件|每件|美元|欧元|日元|港币|港元|美金|英镑|外币|USD|JPY|EUR|GBP|HKD|CAD|AUD|USDT)/iu.test(qualifiers)) {
     return 'manual_review'
   }
   if (/[零〇一二三四五六七八九十百千万亿两半几数]+(?:[千百十万亿])(?:元|圆|块)/u.test(value)) return 'manual_review'
@@ -181,7 +186,7 @@ export function reviewDraftPrice(
   // A quantity can precede or follow the amount, even when only one digit string is present.
   const tail = after.slice(suffix?.[0].length ?? 0).trimStart()
   const unitBefore =
-    /一\s*(?!共|口价)(?:平方[米尺]|立方米|公斤|千克|公里|小时|分钟|个月|\p{Script=Han})\s*(?:人民币|¥)?$/u.test(before)
+    /一\s*(?!共|口价)(?:平方[米尺]|立方米|公斤|千克|公里|小时|分钟|个月|\p{Script=Han})\s*(?:人民币|¥)?$/u.test(before.replace(/\s+/gu, ''))
   if (unitBefore || /^(?:\/|一(?!口价)\s*\p{Script=Han})/u.test(tail)) {
     return 'manual_review'
   }

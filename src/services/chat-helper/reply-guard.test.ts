@@ -69,6 +69,33 @@ test('does not mistake emotional effort for a payment commitment', () => {
   }
 })
 
+test('checks explicit promises without mistaking concessions or previous lines for questions', () => {
+  for (const [text, kind] of [
+    ['无论如何我都会退款。', 'refund'],
+    ['不管多少钱我都会退款。', 'refund'],
+    ['不管怎么样我都会赔偿你。', 'compensation'],
+    ['我现在就给您退款。', 'refund'],
+    ['我今天就发货。', 'shipping'],
+    ['我马上就赔偿。', 'compensation'],
+    ['我这边给您退２０元。', 'refund'],
+    ['我们赔您100元，可以吗？', 'compensation'],
+    ['我给你退二十元。', 'refund'],
+  ] as const) {
+    assert.deepEqual(guardReply(text).violations, [kind], text)
+  }
+  for (const separator of ['\r', '\n', '\r\n', '\u2028', '\u2029']) {
+    assert.deepEqual(guardReply(`能否核实${separator}今天发货。`).violations, ['shipping'])
+    assert.deepEqual(guardReply(`还没核实${separator}我给您退款。`).violations, ['refund'])
+  }
+  for (const text of [
+    '我今天就发货吗？', '我不会现在就退款。', '可能明天就赔偿。', '我今天就付诸行动。',
+    '我给您退20元可以吗？', '我退一步。', '我给你发个链接。', '无论如何我都不会退款。',
+    '能赔偿多少', '我该如何退款',
+  ]) {
+    assert.equal(guardReply(text).ok, true, text)
+  }
+})
+
 test('preserves questions, negations, and hedged statements', () => {
   for (const text of preserved) {
     assert.deepEqual(guardReply(text), { ok: true, violations: [] }, text)

@@ -143,6 +143,16 @@ test('fees, unit prices and different currencies must not receive a total-price 
     '一公斤 ¥80',
     '80元，快递到付',
     '80元，邮资自理',
+    '80元，快递费自理',
+    '80元，配送费自理',
+    '80元，到 付',
+    '一 公 斤 80元',
+    '报价80元，数量两件',
+    '两件80元',
+    '80元两件',
+    '半公斤80元',
+    '80元三盒',
+    '8 0元',
   ]
   for (const draft of ambiguous) {
     assert.equal(reviewDraftPrice(draft, 'buy', '100'), 'manual_review', draft)
