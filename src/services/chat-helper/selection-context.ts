@@ -32,14 +32,35 @@ export function confirmSelection(preview: ReadyPreview, ids: readonly number[], 
   return { input, consent, useStyle: useStyle && !input.manualEntry }
 }
 
-function sameStyleSamples(before: HistorySelectionInput, after: HistorySelectionInput): boolean {
+function styleSamplesMatch(
+  before: HistorySelectionInput,
+  after: HistorySelectionInput,
+  comparison: 'refresh' | 'copy'
+): boolean {
   if (before.manualEntry || after.manualEntry) return false
-  // Compare only sent samples used by the preview. Selected quotes are checked separately.
   const samples = (source: HistorySelectionInput) =>
-    source.messages
-      .filter((row) => String(row.senderId) === String(source.meId) && !hasInlineQuote(row.content ?? ''))
-      .map((row) => [row.sessionId, row.messageId, row.timestamp, row.content])
-  return JSON.stringify(samples(before)) === JSON.stringify(samples(after))
+    source.messages.filter(
+      (row) => String(row.senderId) === String(source.meId) && !hasInlineQuote(row.content ?? '')
+    )
+  const approved = samples(before)
+  const originalIds = new Set(before.messages.map((row) => row.messageId))
+  // Only a fresh ID can be ignored on refresh. An excluded quote becoming a sample
+  // is a change to an existing record. Copy must match the exact approved set.
+  const current = samples(after).filter(
+    (row) => comparison === 'copy' || originalIds.has(row.messageId)
+  )
+  if (current.length !== approved.length) return false
+  const byId = new Map(current.map((row) => [row.messageId, row]))
+  if (byId.size !== current.length) return false
+  return approved.every((sample) => {
+    const row = byId.get(sample.messageId)
+    return (
+      row !== undefined &&
+      row.sessionId === sample.sessionId &&
+      row.timestamp === sample.timestamp &&
+      row.content === sample.content
+    )
+  })
 }
 
 export function refreshSelection(previous: ApprovedContext, latest: SessionHistoryPreviewResult): ApprovedContext {
@@ -53,7 +74,7 @@ export function refreshSelection(previous: ApprovedContext, latest: SessionHisto
   if (approvedExcerpts(input, previous.consent).length !== previous.consent.approved.length) {
     throw new Error('聊天记录已更新，请重新选择。')
   }
-  if (previous.useStyle && !sameStyleSamples(previous.input, input)) {
+  if (previous.useStyle && !styleSamplesMatch(previous.input, input, 'refresh')) {
     throw new Error('本人发言已更新，请重新预览表达习惯。')
   }
   return previous
@@ -76,7 +97,7 @@ export async function canCopySelection(
     if (a.approved.length !== b.approved.length) return false
     const selected = new Set(b.approved.map((row) => row.messageId))
     if (selected.size !== a.approved.length || a.approved.some((row) => !selected.has(row.messageId))) return false
-    if (expected.useStyle && !sameStyleSamples(expected.input, current.input)) return false
+    if (expected.useStyle && !styleSamplesMatch(expected.input, current.input, 'copy')) return false
     const before = approvedExcerpts(expected.input, a)
     const after = approvedExcerpts(current.input, b)
     return before.length === a.approved.length && JSON.stringify(before) === JSON.stringify(after)

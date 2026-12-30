@@ -84,6 +84,35 @@ test('style checks ignore unselected quotes but still protect sent samples and s
   assert.equal(await copyWith(manual), false)
 })
 
+test('a new message cannot expand or invalidate a frozen style snapshot', async () => {
+  function preview(ids: number[]): ReadyPreview {
+    const messages = ids.map((id) => ({
+      sessionId: scope.sessionId,
+      messageId: id,
+      senderId: scope.meId,
+      speaker: '本人',
+      timestamp: id,
+      content: id === 6 ? '新增未授权样本' : `合成发言${id}`,
+    }))
+    return { status: 'ready', ...scope, selection: selectHistory({ ...scope, messages }) }
+  }
+  const approved = confirmSelection(preview([1, 2, 3, 4, 5]), [], true)
+  const latest = preview([1, 2, 3, 4, 5, 6])
+  const refreshed = refreshSelection(approved, latest)
+  assert.equal(refreshed, approved)
+  assert.deepEqual(refreshed.input.messages.map((row) => row.messageId), [1, 2, 3, 4, 5])
+  assert.equal(await canCopySelection(approved, async () => refreshed, () => true), true)
+  const expanded = confirmSelection(latest, [], true)
+  assert.equal(await canCopySelection(approved, async () => expanded, () => true), false)
+  assert.throws(() => refreshSelection(approved, preview([2, 3, 4, 5, 6])))
+  const edited = preview([1, 2, 3, 4, 5, 6])
+  const changed = edited.selection.messages.map((row) => row.messageId === 2 ? { ...row, content: '已修改' } : row)
+  assert.throws(() => refreshSelection(approved, {
+    ...edited,
+    selection: { ...edited.selection, messages: changed, recent: changed },
+  }))
+})
+
 test('copy rejects edited or missing sources and a contact switch during the read', async () => {
   const original = confirmSelection(create(), [11], false)
   const current = () => true
