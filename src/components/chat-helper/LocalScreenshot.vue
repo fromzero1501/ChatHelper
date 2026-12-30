@@ -111,6 +111,13 @@ function addLine() {
 
 async function show(file: File) {
   if (hasInput.value) {
+    // A newer choice also cancels a previous replacement still being decoded.
+    if (pendingImage) {
+      version++
+      pendingImage.clear()
+      pendingImage = undefined
+      loading.value = false
+    }
     replacement.value = file
     return
   }
