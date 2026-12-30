@@ -33,6 +33,19 @@ function row(
   }
 }
 
+test('the example response passes both citation parsing and profile review', () => {
+  const request = buildObservationRequest({ sessionId: 's-a', senderId: 'u-other' }, [
+    row({ messageId: 1, content: '请先发清单' }),
+    row({ messageId: 2, content: '请列出配件' }),
+  ])
+  const example = request.system.split('\n').find((line) => line.startsWith('格式：'))
+  assert.ok(example)
+  const proposed = parseObservationResponse(request, example.slice('格式：'.length))
+  const reviewed = reviewObservations(request.scope, request.messages, proposed)
+  assert.equal(reviewed.length, 1)
+  assert.deepEqual(reviewed[0].citations.map((citation) => citation.messageId), [1, 2])
+})
+
 test('builds a request only from the stable counterpart senderId in one session', () => {
   const selected = [
     row({ messageId: 1, senderId: 'u-me', speaker: '我', role: 'me', content: '我发的' }),
