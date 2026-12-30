@@ -358,9 +358,14 @@ function reviewTarget(target: ReadyPreview) {
   return { sessionId, meId, otherId, originals: sourceMessages.value }
 }
 
-async function loadReview(vault: ReturnType<typeof localVault>, target: ReadyPreview, observation: Observation) {
+async function loadReview(
+  vault: ReturnType<typeof localVault>,
+  target: ReadyPreview,
+  observation: Observation,
+  ticket: number
+) {
   if (!vault) return { decision: null }
-  return loadStoredReviews(vault, reviewTarget(target), observation)
+  return loadStoredReviews(vault, reviewTarget(target), observation, () => ticket === revision && target === snapshot.value)
 }
 
 async function displayReviews(target: ReadyPreview, bound: readonly Observation[], ticket: number) {
@@ -374,7 +379,7 @@ async function displayReviews(target: ReadyPreview, bound: readonly Observation[
     const reviewed = await Promise.all(
       bound.map(async (observation) => ({
         observation,
-        ...(await loadReview(vault, target, observation)),
+        ...(await loadReview(vault, target, observation, ticket)),
         editing: false,
         draft: '',
       }))

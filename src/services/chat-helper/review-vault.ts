@@ -18,7 +18,11 @@ export interface ReviewVault {
   /** Callers must ask for confirmation in the UI before saving explicit handwritten correction text. */
   save(target: ReviewVaultTarget, decision: ReviewDecision, stillCurrent?: () => boolean): Promise<void>
   /** Reads one digest key. Only a missing record returns null; unreadable records reject. */
-  load(target: ReviewVaultTarget, observation: Observation): Promise<StoredReviewDecision | null>
+  load(
+    target: ReviewVaultTarget,
+    observation: Observation,
+    stillCurrent?: () => boolean
+  ): Promise<StoredReviewDecision | null>
   /** Removes exactly one record by its digest key. */
   delete(target: ReviewVaultTarget, observation: Observation): Promise<void>
 }
@@ -27,14 +31,18 @@ export interface ReviewVault {
 export async function loadStoredReviews(
   vault: ReviewVault,
   target: ReviewVaultTarget & { originals: ReadonlyMap<number, string> },
-  observation: Observation
+  observation: Observation,
+  stillCurrent: () => boolean = () => true
 ): Promise<{ decision: StoredReviewDecision | null; legacyDecision: StoredReviewDecision | null }> {
   const { sessionId, meId, otherId } = target
-  const decision = await vault.load(target, observation)
+  const cancelled = { decision: null, legacyDecision: null }
+  const decision = await vault.load(target, observation, stillCurrent)
+  if (!stillCurrent()) return cancelled
   try {
-    const legacyDecision = await vault.load({ sessionId, meId, otherId }, observation)
-    return { decision, legacyDecision }
+    const legacyDecision = await vault.load({ sessionId, meId, otherId }, observation, stillCurrent)
+    return stillCurrent() ? { decision, legacyDecision } : cancelled
   } catch (cause) {
+    if (!stillCurrent()) return cancelled
     // A damaged older entry must not hide an independently verified correction.
     if (!decision) throw cause
     return { decision, legacyDecision: null }
@@ -58,7 +66,8 @@ export async function revokeStoredReview(
   await vault.delete(target, observation)
   if (!stillCurrent()) return { legacyDecision: null }
   try {
-    return { legacyDecision: await vault.load(legacy, observation) }
+    const legacyDecision = await vault.load(legacy, observation, stillCurrent)
+    return { legacyDecision: stillCurrent() ? legacyDecision : null }
   } catch {
     return { legacyDecision: null, lookupFailed: true }
   }
@@ -221,10 +230,11 @@ export function createReviewVault(storage: ReviewVaultStorage): ReviewVault {
         storage.setItem(key, raw)
       })
     },
-    async load(target, observation) {
+    async load(target, observation, stillCurrent) {
       const payload = readPayload(target, observation)
       return serialized(storage, async () => {
         const key = await keyFor(payload)
+        if (stillCurrent && !stillCurrent()) return null
         const raw = storage.getItem(key)
         if (raw === null) return null
         const decision = parseStored(raw)

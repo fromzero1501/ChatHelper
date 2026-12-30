@@ -384,3 +384,41 @@ test('withdrawal before a pending save commits preserves the previous local corr
   await vault.save(target, decisionFor(target, 'reject'), () => true)
   assert.deepEqual(await vault.load(target, observation), { action: 'reject' })
 })
+
+test('withdrawal stops queued local reads without changing saved corrections', async () => {
+  const store = memoryStorage()
+  const observation = observationFor(target)
+  const originals = new Map<number, string>()
+  for (const citation of observation.citations) originals.set(citation.messageId, citation.quote)
+  const full = { ...target, originals }
+  const vault = createReviewVault(store.storage)
+  await vault.save(target, decisionFor(target, 'correct', '旧记录'))
+  await vault.save(full, decisionFor(target, 'correct', '原文记录'))
+  const entries = [...store.data]
+  assert.equal(entries.length, 2)
+
+  for (const stage of ['before', 'between', 'after', 'active']) {
+    let current = true
+    let reads = 0
+    const reader = createReviewVault({
+      ...store.storage,
+      getItem(key: string) {
+        const value = store.storage.getItem(key)
+        reads++
+        if ((stage === 'between' && reads === 1) || (stage === 'after' && reads === 2)) current = false
+        return value
+      },
+    })
+    const pending = loadStoredReviews(reader, full, observation, () => current)
+    if (stage === 'before') current = false
+    const result = await pending
+    assert.equal(reads, stage === 'before' ? 0 : stage === 'between' ? 1 : 2, stage)
+    if (stage === 'active') {
+      assert.deepEqual(result.decision, { action: 'correct', correction: '原文记录' })
+      assert.deepEqual(result.legacyDecision, { action: 'correct', correction: '旧记录' })
+    } else {
+      assert.deepEqual(result, { decision: null, legacyDecision: null }, stage)
+    }
+    assert.deepEqual([...store.data], entries)
+  }
+})
