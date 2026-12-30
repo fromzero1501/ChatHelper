@@ -46,6 +46,25 @@ test('shipping inquiries and declined compensation route by the requested action
     assert.equal(selectExpert({ mode: 'auto', goal, incoming: '发货了吗？' }), 'relationship')
   }
   assert.equal(selectExpert({ mode: 'auto', goal: '谈价', incoming: '发货了吗？' }), 'negotiation')
+  for (const [incoming, goal, expected] of [
+    ['请问这笔订单可以退运费吗？', '', 'service'],
+    ['今天能发货吗？', '', 'service'],
+    ['订单可以退定金吗？', '', 'service'],
+    ['我想谈一下价格', '', 'negotiation'],
+    ['价格能谈吗？', '', 'negotiation'],
+    ['我想协商押金退还条件', '', 'negotiation'],
+    ['这笔定金有争议', '', 'negotiation'],
+    ['订单退款', '不谈退款，只想缓和关系', 'relationship'],
+    ['今天能发货吗？', '不要谈价格，只想和好', 'relationship'],
+    ['退运费吗？', '我想谈一下价格', 'negotiation'],
+    ['我想谈一下价格', '先处理退运费', 'service'],
+    ['发货了吗？', '不要退运费，只想道歉', 'relationship'],
+    ['能退押金吗？', '', 'relationship'],
+    ['退运费险能便宜一点吗？', '', 'negotiation'],
+    ['房东想协商退押金', '', 'negotiation'],
+  ] as const) {
+    assert.equal(selectExpert({ mode: 'auto', incoming, goal }), expected, goal || incoming)
+  }
   assert.equal(selectExpert({ mode: 'negotiation', goal: '', incoming: '快递单号' }), 'negotiation')
 })
 
