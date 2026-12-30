@@ -89,7 +89,7 @@ function foldKeyword(value: string): string {
 }
 
 function isQuotableContent(value: unknown): value is string {
-  return typeof value === 'string' && value.trim().length > 0
+  return typeof value === 'string' && /[^\s\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/u.test(value)
 }
 
 function isUsableSpeaker(value: unknown): value is string {

@@ -71,6 +71,34 @@ test('转发不能凑足本人风格样本，数值比较仍是双方的原话',
   }
 })
 
+test('纯不可见消息不能凑足风格样本，但可见格式符原文仍保留', () => {
+  for (const content of ['\u200b', ' \u2066\u2069 ', '\u00ad', '\ufe0f', '\u200d']) {
+    const messages = Array.from({ length: 6 }, (_, i) => ({
+      ...input.messages[0],
+      senderId: i === 5 ? ids.otherId : ids.meId,
+      messageId: i + 1,
+      timestamp: i + 1,
+      content: i < 4 ? `普通发言${i}` : i === 4 ? content : '对方消息',
+    }))
+    const preview = makeLocalPreview({ ...ids, messages })
+    assert.equal(preview.style.status, 'insufficient', content)
+    assert.equal(preview.messages.length, 5, content)
+    assert.equal(preview.messages.some((row) => row.content === content), false, content)
+  }
+
+  const visible = '\u200e明天见，👩‍💻'
+  const messages = Array.from({ length: 6 }, (_, i) => ({
+    ...input.messages[0],
+    senderId: i === 5 ? ids.otherId : ids.meId,
+    messageId: i + 1,
+    timestamp: i + 1,
+    content: i < 4 ? `普通发言${i}` : i === 4 ? visible : '对方消息',
+  }))
+  const preview = makeLocalPreview({ ...ids, messages })
+  assert.equal(preview.style.status, 'ready')
+  assert.equal(preview.messages.at(-2)?.content, visible)
+})
+
 test('quoted lines never become profile or style samples across line endings', () => {
   for (const separator of ['\n', '\r\n', '\r', '\u2028', '\u2029']) {
     const quoted = `> 第三人: 这段是他人的话${separator}我再看看`
