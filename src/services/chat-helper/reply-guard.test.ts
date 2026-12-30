@@ -60,6 +60,29 @@ test('guards explicit payment promises without blocking questions or payment met
   }
 })
 
+test('blocks explicit transfer amounts without treating forwarding as payment', () => {
+  for (const text of [
+    '我现在给你转500元。',
+    '我给您转１，２００．５０元。',
+    '我会转给你三百块。',
+    '我们马上转您100元。',
+  ]) {
+    assert.deepEqual(guardReply(text).violations, ['payment'], text)
+  }
+  for (const text of [
+    '我给你转发500元的订单截图。',
+    '我给你转500元可以吗？',
+    '我不会给您转500元。',
+    '我给你转个链接。',
+    '我会转给你看。',
+    '我给你转发消息。',
+    '我给你转500积分。',
+    '我会转达。',
+  ]) {
+    assert.equal(guardReply(text).ok, true, text)
+  }
+})
+
 test('does not mistake emotional effort for a payment commitment', () => {
   for (const text of ['我付出了很多心血。', '我愿意付出更多时间。', '我会付出更多努力。', '我会付诸行动。']) {
     assert.equal(guardReply(text).ok, true, text)

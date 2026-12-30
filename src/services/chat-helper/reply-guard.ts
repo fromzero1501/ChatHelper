@@ -43,6 +43,7 @@ const refundAction = `(?:退款|退钱|退还|退回|退差价|退给你|退给�
 const patterns: Record<CommitmentKind, RegExp[]> = {
   payment: [
     new RegExp(`${subject}${lead}${target}?${paymentAction}`, 'u'),
+    new RegExp(`(?:${subject}${lead}${target}?|${target}|${time}${lead}${target}?)转(?:给(?=[你您]))?${moneyAmount}`, 'u'),
     new RegExp(`${target}${paymentAction}`, 'u'),
     new RegExp(`${time}${lead}${target}?${paymentAction}`, 'u'),
     new RegExp(`${assurance}(?:会|安排|${target})?${paymentAction}`, 'u'),
