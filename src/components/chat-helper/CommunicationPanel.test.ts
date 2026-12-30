@@ -70,6 +70,54 @@ function createController(overrides: Partial<ControllerOptions> = {}) {
   })
 }
 
+test('同一建议复制时连续点击只写入一次，成功或失败后均可重试', async () => {
+  for (const fail of [false, true]) {
+    const clipboard = deferred<void>()
+    let writes = 0
+    const controller = createController({
+      generate: async () => '明天见',
+      copy: async () => {
+        if (++writes === 1) await clipboard.promise
+      },
+    })
+    controller.state.incoming = '明天方便吗？'
+    await controller.generate()
+    const first = controller.copySuggestion()
+    const duplicate = controller.copySuggestion()
+    if (fail) clipboard.reject(new Error('denied'))
+    else clipboard.resolve()
+    await Promise.all([first, duplicate])
+    assert.equal(writes, 1)
+    assert.equal(Boolean(controller.state.error), fail)
+    await controller.copySuggestion()
+    assert.equal(writes, 2)
+    assert.equal(controller.state.error, '')
+    controller.dispose()
+  }
+})
+
+test('旧复制完成不会解除新建议的复制保护', async () => {
+  const old = deferred<void>()
+  const current = deferred<void>()
+  let writes = 0
+  const controller = createController({
+    generate: async () => '同一句建议',
+    copy: () => (++writes === 1 ? old.promise : current.promise),
+  })
+  controller.state.incoming = '明天方便吗？'
+  await controller.generate()
+  const previous = controller.copySuggestion()
+  await controller.generate()
+  const pending = controller.copySuggestion()
+  old.resolve()
+  await previous
+  const duplicate = controller.copySuggestion()
+  current.resolve()
+  await Promise.all([pending, duplicate])
+  assert.equal(writes, 2)
+  controller.dispose()
+})
+
 test('旧复制完成或失败都不改变重新生成的同文建议状态', async () => {
   for (const fail of [false, true]) {
     const clipboard = deferred<void>()

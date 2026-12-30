@@ -40,6 +40,7 @@ export function createCommunicationPanelController(options: CommunicationPanelOp
   }
   const state: CommunicationPanelState = options.wrapState?.(initialState) ?? initialState
   let requestId = 0
+  let copyingVersion: number | undefined
   let currentScope: string | null = null
 
   function setScope(scopeId: string) {
@@ -111,6 +112,8 @@ export function createCommunicationPanelController(options: CommunicationPanelOp
       state.error = '暂无可复制的建议'
       return
     }
+    if (copyingVersion === version) return
+    copyingVersion = version
     try {
       if (options.beforeCopy) {
         const allowed = await options.beforeCopy()
@@ -129,6 +132,8 @@ export function createCommunicationPanelController(options: CommunicationPanelOp
       if (version !== requestId || state.suggestion !== text) return
       state.copyStatus = ''
       state.error = errorText(error, '复制失败，请手动选中建议文本复制')
+    } finally {
+      if (copyingVersion === version) copyingVersion = undefined
     }
   }
 
