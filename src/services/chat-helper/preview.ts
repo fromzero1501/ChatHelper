@@ -4,7 +4,12 @@ import { analyzeUserStyle } from './style'
 
 // The export stores the quoted text and reply together. Never rewrite either part.
 export function hasInlineQuote(content: string): boolean {
-  return /^\s*>[^\n]+[:：][^\n]*\n/.test(content)
+  // Google Chat also exports quotes with no author as "> text" above the reply.
+  const first = content.trimStart()
+  const end = first.indexOf('\n')
+  if (end < 0 || !first.startsWith('>')) return false
+  const header = first.slice(1, end)
+  return /^\s+\S/.test(header) || /^.+[:：]/.test(header)
 }
 
 // This preview contains raw local data and must never be serialized as a model request.

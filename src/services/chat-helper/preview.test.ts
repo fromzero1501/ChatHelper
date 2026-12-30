@@ -34,6 +34,26 @@ test('手工标注的本人原话仍可引用，但不会形成风格摘要', ()
   assert.deepEqual(buildStyleHints(preview.style), [])
 })
 
+test('无署名引用保留完整原文，但不能凑足本人风格样本', () => {
+  const content = '> 明天方便吗？\n下午可以。'
+  assert.equal(hasInlineQuote(content), true)
+  assert.equal(hasInlineQuote('> 原话第一行\r\n原话第二行\r\n我的回复'), true)
+  assert.equal(hasInlineQuote('>  \n我的回复'), false)
+  assert.equal(hasInlineQuote('>100 元\n请确认'), false)
+  const messages = [content, '明天见！', '下午见！', '好的！', '可以！'].map((text, index) => ({
+    sessionId: 'fixture',
+    messageId: index + 1,
+    senderId: 'self',
+    speaker: '我',
+    timestamp: index + 1,
+    content: text,
+  }))
+  const input = { sessionId: 'fixture', meId: 'self', otherId: 'peer', messages }
+  const preview = makeLocalPreview(input)
+  assert.equal(preview.messages[0]?.content, content)
+  assert.deepEqual(buildStyleHints(preview.style), [])
+})
+
 test('内嵌引用整行保留在预览，但不凑足风格样本门槛', () => {
   const text = Array.from({ length: 5 }, (_, i) => `我：明天见吧${i}！`).join('\n')
   const { sessionId, meId, otherId, messages } = parsePastedConversation(text, 'fixture')
