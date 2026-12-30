@@ -37,6 +37,24 @@ test('profile request sends only counterpart text and maps temporary evidence nu
   assert.deepEqual(result[0].citations.map((x) => x.messageId), [11, 13])
 })
 
+test('quoted lines never become profile or style samples across line endings', () => {
+  for (const separator of ['\n', '\r\n', '\r', '\u2028', '\u2029']) {
+    const quoted = `> 第三人: 这段是他人的话${separator}我再看看`
+    const messages = Array.from({ length: 6 }, (_, i) => ({
+      ...input.messages[0],
+      senderId: i === 5 ? ids.otherId : ids.meId,
+      messageId: i + 1,
+      timestamp: i + 1,
+      content: i < 4 ? `普通发言${i}` : quoted,
+    }))
+    const preview = makeLocalPreview({ ...ids, messages })
+    assert.equal(preview.style.status, 'insufficient')
+    assert.equal(sharingSummary(preview.messages).analysis.count, 0)
+    assert.equal(sharingSummary(preview.messages).reply.count, 6)
+    assert.equal(preview.messages.at(-1)?.content, quoted)
+  }
+})
+
 test('引用整行可用于已授权回复，但不会被当成对方本人的分析依据', async () => {
   const content = '> 第三人: 这段是他人的话\n我再看看'
   const messages = [

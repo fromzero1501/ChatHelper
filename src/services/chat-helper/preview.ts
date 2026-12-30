@@ -6,7 +6,7 @@ import { analyzeUserStyle } from './style'
 export function hasInlineQuote(content: string): boolean {
   // Google Chat also exports quotes with no author as "> text" above the reply.
   const first = content.trimStart()
-  const end = first.indexOf('\n')
+  const end = first.search(/[\r\n\u2028\u2029]/u)
   if (end < 0 || !first.startsWith('>')) return false
   const header = first.slice(1, end)
   return /^\s+\S/.test(header) || /^.+[:：]/.test(header)
