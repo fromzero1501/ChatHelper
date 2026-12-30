@@ -156,3 +156,15 @@ test('stopping aborts a pending reply and a late result cannot replace a retry',
   finish('过期草稿')
   await assert.rejects(pending, /取消/)
 })
+
+test('口语退款承诺不能成为可复制的建议，询问和退让仍可正常生成', async () => {
+  const input = { mode: 'service' as const, incoming: '进展怎么样了？', goal: '核对情况', limits: '' }
+  for (const text of ['好的，我马上给您退。', '我把钱退给您。', '我给你退。', '我马上把钱退给你。']) {
+    const session = createReplySession(async () => text)
+    await assert.rejects(session.generate(input), /退款.*拦截/)
+  }
+  for (const text of ['我退一步。', '我给您退20元可以吗？', '我给您退一步。', '我可以把钱退给您吗？']) {
+    const session = createReplySession(async () => text)
+    assert.equal(await session.generate(input), text)
+  }
+})
