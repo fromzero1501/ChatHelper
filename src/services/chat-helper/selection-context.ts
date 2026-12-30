@@ -8,7 +8,14 @@ export type ReadyPreview = Extract<SessionHistoryPreviewResult, { status: 'ready
 
 export function asHistoryInput(preview: ReadyPreview): HistorySelectionInput {
   const { sessionId, meId, otherId, selection } = preview
-  return { sessionId, meId, otherId, messages: selection.messages, recentLimit: selection.messages.length }
+  return {
+    sessionId,
+    meId,
+    otherId,
+    ...(selection.manualEntry ? { manualEntry: true as const } : {}),
+    messages: selection.messages,
+    recentLimit: selection.messages.length,
+  }
 }
 
 export function confirmSelection(preview: ReadyPreview, ids: readonly number[], useStyle: boolean): ApprovedContext {
@@ -22,7 +29,7 @@ export function confirmSelection(preview: ReadyPreview, ids: readonly number[], 
   if (wanted.size !== ids.length || approved.length !== ids.length || approvedExcerpts(input, consent).length !== ids.length) {
     throw new Error('选中的消息已变化，请重新预览。')
   }
-  return { input, consent, useStyle }
+  return { input, consent, useStyle: useStyle && !input.manualEntry }
 }
 
 export function refreshSelection(previous: ApprovedContext, latest: SessionHistoryPreviewResult): ApprovedContext {

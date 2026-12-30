@@ -14,6 +14,8 @@ export interface HistoryMessage {
 }
 
 export interface HistorySelectionInput {
+  /** Manual speaker labels do not establish that a message was sent. */
+  manualEntry?: true
   /** Only messages from this exact session are eligible. */
   sessionId: string
   /** Stable sender identity for the owner, matched against senderId. */
@@ -43,6 +45,7 @@ export interface SelectedHistoryMessage {
 }
 
 export interface HistorySelection {
+  manualEntry?: true
   /** Union of recent and related messages, chronological and deduplicated. */
   messages: SelectedHistoryMessage[]
   /** Latest eligible messages, chronological. */
@@ -191,6 +194,7 @@ export function selectHistory(input: HistorySelectionInput): HistorySelection {
     })
 
   return {
+    ...(input.manualEntry ? { manualEntry: true as const } : {}),
     messages,
     recent: messages.filter((message) => message.matches.includes('recent')),
     related: messages.filter((message) => message.matches.includes('related')),

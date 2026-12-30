@@ -398,11 +398,17 @@ async function analyze() {
           </li>
         </ol>
       </details>
-      <label v-if="hints.length" class="block"><input v-model="useStyle" type="checkbox" /> 仅参考我的表达习惯：{{ hints.join('，') }}</label>
+      <p v-if="source === 'paste'" class="text-xs text-gray-500 dark:text-gray-400">
+        粘贴和截图中的「我」可勾选为对话原文，不计入本人风格样本。
+      </p>
+      <label v-if="hints.length" class="block"><input v-model="useStyle" type="checkbox" /> 参考我的表达习惯：{{ hints.join('，') }}</label>
+      <p v-if="hints.length" class="text-xs text-gray-500 dark:text-gray-400">
+        摘要按本次预览中符合条件的全部本人发言统计，与原文勾选无关。取消上方选项即可停用。
+      </p>
       <section aria-label="发送范围" class="space-y-1 rounded-md border px-3 py-2 text-xs">
         <div class="flex flex-wrap items-baseline justify-between gap-2">
           <strong>发送给模型的内容</strong>
-          <button v-if="ids.length" type="button" class="text-primary-600 dark:text-primary-400" @click="ids = []">取消全部勾选</button>
+          <button v-if="ids.length" type="button" class="text-primary-600 dark:text-primary-400" @click="ids = []">取消全部原文勾选</button>
         </div>
         <div aria-live="polite" class="space-y-1">
           <p>生成回复：附带 {{ sharing.reply.count }} 条原文，{{ sharing.reply.characters }} 字{{ useStyle ? '，另附表达习惯摘要' : '' }}。</p>

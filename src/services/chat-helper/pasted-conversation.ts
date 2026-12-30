@@ -97,5 +97,6 @@ export function parsePastedConversation(text: string, sessionId: string): Histor
     meId: ME_ID,
     otherId: OTHER_ID,
     messages,
+    manualEntry: true,
   }
 }

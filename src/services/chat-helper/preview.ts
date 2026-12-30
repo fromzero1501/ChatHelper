@@ -6,12 +6,14 @@ import { analyzeUserStyle } from './style'
 export function makeLocalPreview(input: HistorySelectionInput) {
   const { messages } = selectHistory(input)
   const own = messages.filter((row) => row.role === 'me')
+  // Some text exports inline another speaker’s quote above the reply. Keep the original intact.
+  const samples = input.manualEntry ? [] : own.filter((row) => !/^\s*>[^\n]+[:：][^\n]*\n/.test(row.content))
   const counterpart = messages.filter((row) => row.role === 'other')
   return {
     messages,
     ownCount: own.length,
     otherCount: counterpart.length,
-    style: analyzeUserStyle(own, input.sessionId),
+    style: analyzeUserStyle(samples, input.sessionId),
   }
 }
 

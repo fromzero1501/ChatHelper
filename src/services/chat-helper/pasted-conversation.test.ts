@@ -24,6 +24,7 @@ test('parses prefixed lines and keeps text after the colon intact', () => {
   assert.deepEqual(result, {
     sessionId: 's-1',
     meId: 'self',
+    manualEntry: true,
     otherId: 'peer',
     messages: [
       { sessionId: 's-1', messageId: 1, senderId: 'self', speaker: '我', timestamp: 1, content: ' 你好：明天见 ' },
@@ -99,6 +100,7 @@ test('returns an empty message list for empty or blank input', () => {
   assert.deepEqual(parsePastedConversation('', 's-5'), {
     sessionId: 's-5',
     meId: 'self',
+    manualEntry: true,
     otherId: 'peer',
     messages: [],
   })

@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { parsePastedConversation } from './pasted-conversation.ts'
+import { buildStyleHints } from './style-hints.ts'
+import { selectHistory } from './history.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { approvedExcerpts, makeLocalPreview } from './preview.ts'
@@ -11,6 +14,29 @@ const input = {
     content: ['请问价格', '可以自提', '其他人私信', '稍后联系'][i],
   })),
 }
+
+test('手工标注的本人原话仍可引用，但不会形成风格摘要', () => {
+  const text = Array.from({ length: 7 }, (_, i) => `我：明天见吧${i}！`).concat('对方：几点见？').join('\n')
+  const input = parsePastedConversation(text, 'fixture')
+  const selection = selectHistory(input)
+  const preview = makeLocalPreview({ ...input, ...selection })
+  assert.equal(preview.ownCount, 7)
+  assert.equal(preview.otherCount, 1)
+  assert.equal(preview.messages[0]?.content, '明天见吧0！')
+  assert.deepEqual(buildStyleHints(preview.style), [])
+})
+
+test('内嵌引用整行保留在预览，但不凑足风格样本门槛', () => {
+  const text = Array.from({ length: 5 }, (_, i) => `我：明天见吧${i}！`).join('\n')
+  const { sessionId, meId, otherId, messages } = parsePastedConversation(text, 'fixture')
+  const input = { sessionId, meId, otherId, messages }
+  assert.ok(buildStyleHints(makeLocalPreview(input).style).length > 0)
+  const content = '> 对方: 请说明配件\n明天答复'
+  const rows = messages.map((row, i) => (i === 0 ? { ...row, content } : row))
+  const preview = makeLocalPreview({ ...input, messages: rows })
+  assert.equal(preview.messages[0]?.content, content)
+  assert.deepEqual(buildStyleHints(preview.style), [])
+})
 
 test('nothing leaves the local preview without an exact selection', () => {
   const preview = makeLocalPreview(input)
