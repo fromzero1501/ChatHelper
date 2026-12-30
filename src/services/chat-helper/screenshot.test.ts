@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createLocalScreenshot, pastedImage, mergeScreenshotLines, recognizeScreenshot, transcribeLines } from './screenshot.ts'
+import { createLocalScreenshot, pastedImage, mergeScreenshotLines, recognizeScreenshot, splitTranscript, transcribeLines } from './screenshot.ts'
 import { parsePastedConversation } from './pasted-conversation.ts'
 
 const image = new File(['fixture'], 'test.png', { type: 'image/png' })
@@ -59,6 +59,15 @@ test('joining visual lines keeps punctuation and requires a fresh choice for amb
   assert.throws(() => mergeScreenshotLines(first, { ...next, side: '对方' }))
   assert.throws(() => mergeScreenshotLines(first, { ...next, text: ' ' }))
   assert.equal(first.text, '清单： ')
+})
+
+test('pasted recognition preserves spacing and treats speaker-like text as unassigned', () => {
+  const lines = splitTranscript([{ rawValue: ' 我：清单  \r\n\r\n对方：确认\u2028价格：另谈' }])
+  assert.deepEqual(lines.map((row) => row.text), [' 我：清单  ', '对方：确认', '价格：另谈'])
+  assert.ok(lines.every((row) => row.side === ''))
+  assert.throws(() => transcribeLines(lines))
+  assert.throws(() => splitTranscript([{ rawValue: '行\n'.repeat(101) }]))
+  assert.equal(splitTranscript([{ rawValue: '行\n'.repeat(100) }]).length, 100)
 })
 
 test('detected text never guesses speakers or silently drops long conversations', async () => {

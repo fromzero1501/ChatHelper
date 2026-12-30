@@ -75,7 +75,10 @@ export function localTextDetector(): LocalTextDetector | undefined {
 }
 
 export async function recognizeScreenshot(detector: LocalTextDetector, image: HTMLImageElement): Promise<ScreenshotLine[]> {
-  const blocks = await detector.detect(image)
+  return splitTranscript(await detector.detect(image))
+}
+
+export function splitTranscript(blocks: readonly { rawValue: string }[]): ScreenshotLine[] {
   const result: ScreenshotLine[] = []
   let length = 0
   for (const block of blocks) {

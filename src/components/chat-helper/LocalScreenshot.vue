@@ -6,6 +6,7 @@ import {
   mergeScreenshotLines,
   pastedImage,
   recognizeScreenshot,
+  splitTranscript,
   transcribeLines,
   type ScreenshotLine,
 } from '../../services/chat-helper/screenshot'
@@ -18,7 +19,8 @@ const zoom = ref(false)
 const screenshotImage = ref<HTMLImageElement>()
 const detector = localTextDetector()
 const recognizing = ref(false)
-const hasInput = computed(() => lines.value.some((line) => line.side || line.text.length))
+const bulkText = ref('')
+const hasInput = computed(() => bulkText.value.length > 0 || lines.value.some((line) => line.side || line.text.length))
 const lines = ref<ScreenshotLine[]>([])
 const replacement = ref<File>()
 const local = createLocalScreenshot(URL, async (url) => {
@@ -28,11 +30,12 @@ const local = createLocalScreenshot(URL, async (url) => {
   return { width: image.naturalWidth, height: image.naturalHeight }
 })
 let version = 0
-const ready = computed(() => lines.value.length > 0 && lines.value.every((row) => row.side && row.text.trim()))
+const ready = computed(() => !bulkText.value.length && lines.value.length > 0 && lines.value.every((row) => row.side && row.text.trim()))
 
 function clear() {
   version++
   replacement.value = undefined
+  bulkText.value = ''
   local.clear()
   preview.value = message.value = ''
   lines.value = []
@@ -79,6 +82,22 @@ function joinPrevious(index: number) {
     message.value = '已合并，请核对连接处的空格和标点。'
   } catch {
     message.value = '请检查两条原文是否为空，或发言人是否不同。'
+  }
+}
+
+function pasteTranscript() {
+  if (!bulkText.value.trim() || recognizing.value || !preview.value) return
+  try {
+    const incoming = splitTranscript([{ rawValue: bulkText.value }])
+    if (!incoming.length) return
+    const current = lines.value.filter((row) => row.side || row.text.length)
+    const size = [...current, ...incoming].reduce((sum, row) => sum + row.text.length, 0)
+    if (current.length + incoming.length > 100 || size > 12000) throw new Error('Too many lines')
+    lines.value = [...current, ...incoming]
+    bulkText.value = ''
+    message.value = '已按行添加。请删除无关文字，核对顺序并逐条选择发言人。'
+  } catch {
+    message.value = '合计最多 100 行、12000 字。请分批添加，原有校对内容已保留。'
   }
 }
 
@@ -178,6 +197,21 @@ defineExpose({ paste, clear })
         >
           {{ recognizing ? '正在本机识别…' : '在本机提取文字' }}
         </button>
+        <details class="rounded-md border p-2" :open="bulkText.length > 0 || undefined">
+          <summary class="cursor-pointer text-sm">粘贴已提取的多行文字</summary>
+          <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">可用系统截图工具先提取文字。这里每行一条，不会猜测发言人。</p>
+          <textarea
+            v-model="bulkText"
+            aria-label="截图提取的文字"
+            placeholder="在这里粘贴文字，保留已有校对行"
+            rows="3"
+            class="mt-2 w-full rounded border bg-transparent p-2"
+          />
+          <div class="flex gap-3 text-xs">
+            <button type="button" class="text-primary-600 disabled:opacity-50" :disabled="recognizing || !bulkText.trim()" @click="pasteTranscript">按行添加到校对区</button>
+            <button v-if="bulkText.length" type="button" @click="bulkText = ''">清空未添加的文字</button>
+          </div>
+        </details>
         <div v-for="(line, index) in lines" :key="index" class="flex flex-wrap gap-2">
           <select v-model="line.side" :aria-label="`第 ${index + 1} 条发言人`" class="rounded border bg-transparent">
             <option value="" disabled>发言人</option>
