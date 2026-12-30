@@ -367,6 +367,7 @@ async function analyze() {
         <input
           v-model="historyKeyword"
           type="search"
+          :disabled="reviewing"
           autocomplete="off"
           maxlength="80"
           placeholder="输入一个关键词，再点预览"
@@ -466,7 +467,7 @@ async function analyze() {
         放弃本次分析结果
       </button>
       <p v-if="reviewing" role="status" class="text-xs text-gray-600 dark:text-gray-300">
-        {{ saving ? '正在处理本机决定…' : '请先保存或取消手写更正，再重新预览或分析。' }}
+        {{ saving ? '正在处理本机决定…' : '请先保存或取消手写更正，再修改关键词、重新预览或分析。' }}
       </p>
       <p v-if="observations.length" class="text-xs text-gray-500">
         {{ source === 'session' ? '否定和手写更正仅保存在本机，按相同原文匹配，不发给模型。' : '粘贴记录没有固定联系人，纠错只在本次分析中有效。' }}
