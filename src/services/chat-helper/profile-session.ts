@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import type { SelectedHistoryMessage } from './history'
+import { isProfileSource } from './preview'
 import type { Observation, PersonScope } from './profile'
 import { reviewedProfile, type ReviewDecision } from './profile-review'
 
@@ -34,7 +35,7 @@ export function profileSources(target: ProfileTarget, selection: readonly Select
   return selection
     .filter((row) =>
       row.sessionId === scope.sessionId &&
-      row.role === 'other' &&
+      isProfileSource(row) &&
       String(row.senderId) === String(target.otherId) &&
       Number.isSafeInteger(row.messageId) && row.messageId > 0 &&
       !ambiguous.has(row.messageId) &&

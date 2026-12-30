@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import type { Brief } from './brief'
 import type { HistorySelectionInput } from './history'
-import { approvedExcerpts, makeLocalPreview, type HistoryConsent } from './preview'
+import { approvedExcerpts, isProfileSource, makeLocalPreview, type HistoryConsent } from './preview'
 import { buildObservationRequest, parseObservationResponse } from './observation-request'
 import { reviewObservations } from './profile'
 import { overlapsPrivate } from './privacy'
@@ -27,7 +27,7 @@ export function sharingSummary(rows: readonly SharedRow[]) {
   }
   return {
     reply: measure(rows),
-    analysis: measure(rows.filter((row) => row.role === 'other')),
+    analysis: measure(rows.filter(isProfileSource)),
     messageLimit,
     characterLimit,
   }
@@ -72,9 +72,9 @@ export async function observeSelected(
   const excerpts = verify(context, 'analysis')
   const approvedIds = new Set(context.consent.approved.map((m) => m.messageId))
   const rows = makeLocalPreview(context.input).messages.filter(
-    (row) => row.role === 'other' && approvedIds.has(row.messageId)
+    (row) => approvedIds.has(row.messageId) && isProfileSource(row)
   )
-  if (rows.length < 2) throw new Error('请至少勾选两条对方的发言。')
+  if (rows.length < 2) throw new Error('请至少勾选两条不含引用的对方发言。')
   if (rows.some((row) => overlapsPrivate(row.content, limits))) throw new Error('请取消包含私密限制的记录。')
   if (signal.aborted) throw new Error('已取消分析。')
   const request = buildObservationRequest(

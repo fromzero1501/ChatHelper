@@ -13,6 +13,11 @@ const rows = selectHistory({
   })),
 }).messages
 
+test('带无署名引用的行不能充当对方本人的原话依据', () => {
+  const mixed = rows.map((row) => row.messageId === 1 ? { ...row, content: '> 他人的话\n列出配件' } : row)
+  assert.deepEqual(profileSources(target, mixed).map((row) => row.messageId), [3])
+})
+
 test('only the stable target identity can supply profile evidence', () => {
   const sources = profileSources(target, rows)
   assert.deepEqual(sources.map((s) => s.messageId), [1, 3])

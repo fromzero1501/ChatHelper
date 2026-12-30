@@ -4,7 +4,7 @@ import { useDataService, useMessageService } from '@/services'
 import { loadSessionHistoryPreview } from '../../services/chat-helper/history-source'
 import { confirmSelection, refreshSelection, type ReadyPreview } from '../../services/chat-helper/selection-context'
 import { observeSelected, sharingSummary, type ApprovedContext } from '../../services/chat-helper/context-draft'
-import { makeLocalPreview } from '../../services/chat-helper/preview'
+import { isProfileSource, makeLocalPreview } from '../../services/chat-helper/preview'
 import { buildStyleHints } from '../../services/chat-helper/style-hints'
 import { parsePastedConversation, PastedConversationError } from '../../services/chat-helper/pasted-conversation'
 import { selectHistory } from '../../services/chat-helper/history'
@@ -101,7 +101,7 @@ const otherCount = computed(() => sharing.value.analysis.count)
 const sourceMessages = computed(() => {
   const approved = new Map<number, string>()
   for (const row of selected.value) {
-    if (row.role === 'other') approved.set(row.messageId, row.content)
+    if (isProfileSource(row)) approved.set(row.messageId, row.content)
   }
   return approved
 })
@@ -390,7 +390,10 @@ async function analyze() {
         <ol class="mt-2 max-h-60 space-y-3 overflow-y-auto">
           <li v-for="entry in selected" :key="entry.messageId" class="min-w-0 text-xs">
             <div class="flex flex-wrap items-baseline justify-between gap-2">
-              <span class="font-medium">{{ entry.role === 'me' ? '我 · 仅回复' : '对方 · 回复和分析' }} · #{{ entry.messageId }}</span>
+              <span class="font-medium">
+                {{ entry.role === 'me' ? '我 · 仅回复' : isProfileSource(entry) ? '对方 · 回复和分析' : '对方 · 含引用，仅回复' }}
+                · #{{ entry.messageId }}
+              </span>
               <button
                 type="button"
                 class="text-primary-600 hover:underline disabled:opacity-50 dark:text-primary-400"
@@ -433,7 +436,7 @@ async function analyze() {
         </div>
         <div aria-live="polite" class="space-y-1">
           <p>生成回复：附带 {{ sharing.reply.count }} 条原文，{{ sharing.reply.characters }} 字{{ useStyle ? '，另附表达习惯摘要' : '' }}。</p>
-          <p>分析对方：只发送对方的 {{ sharing.analysis.count }} 条原文，{{ sharing.analysis.characters }} 字。</p>
+          <p>分析对方：仅发送对方的 {{ sharing.analysis.count }} 条发言，{{ sharing.analysis.characters }} 字。含引用的整条消息不参与分析。</p>
           <p v-if="sharing.reply.tooLarge" class="text-amber-700 dark:text-amber-300">
             {{ sharing.analysis.tooLarge ? '回复和分析都已超限' : '回复背景已超限' }}，请缩减到 {{ sharing.messageLimit }} 条、{{ sharing.characterLimit }} 字以内。
           </p>

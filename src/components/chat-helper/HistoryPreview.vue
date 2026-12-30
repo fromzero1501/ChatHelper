@@ -166,7 +166,7 @@ function clearSelection() {
                 v-if="hasInlineQuote(row.content)"
                 class="block text-xs font-medium text-amber-800 dark:text-amber-300"
               >
-                这条消息可能含引用。勾选后，生成回复时会把整条消息发给模型。
+                这条消息可能含引用。勾选后，生成回复时会发送整条消息，不用于人物分析。
               </span>
               {{ row.content }}
             </span>

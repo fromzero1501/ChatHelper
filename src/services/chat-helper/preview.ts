@@ -12,6 +12,10 @@ export function hasInlineQuote(content: string): boolean {
   return /^\s+\S/.test(header) || /^.+[:：]/.test(header)
 }
 
+export function isProfileSource(row: { role: 'me' | 'other'; content: string }) {
+  return row.role === 'other' && !hasInlineQuote(row.content)
+}
+
 // This preview contains raw local data and must never be serialized as a model request.
 export function makeLocalPreview(input: HistorySelectionInput) {
   const { messages } = selectHistory(input)

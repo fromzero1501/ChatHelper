@@ -37,6 +37,35 @@ test('profile request sends only counterpart text and maps temporary evidence nu
   assert.deepEqual(result[0].citations.map((x) => x.messageId), [11, 13])
 })
 
+test('引用整行可用于已授权回复，但不会被当成对方本人的分析依据', async () => {
+  const content = '> 第三人: 这段是他人的话\n我再看看'
+  const messages = [
+    ...input.messages,
+    { ...input.messages[1], messageId: 14, timestamp: 5, content },
+  ]
+  const mixed = { ...input, messages }
+  const chosen = makeLocalPreview(mixed).messages.slice(1)
+  const selected = { ...context, input: mixed, consent: { ...ids, approved: chosen } }
+  const summary = sharingSummary(chosen)
+  assert.equal(summary.reply.count, 4)
+  assert.equal(summary.analysis.count, 2)
+  assert.equal(summary.analysis.characters, '先看清单再核对配件'.length)
+  assert.equal(JSON.parse(draftWithHistory(brief, signal, selected).user).history.at(-1).content, content)
+  const result = await observeSelected(selected, async ({ user }) => {
+    assert.doesNotMatch(user, /第三人|他人的话|我再看看/)
+    assert.deepEqual(JSON.parse(user).messages.map((row: { messageId: number }) => row.messageId), [1, 2])
+    return JSON.stringify({ observations: [{
+      summary: '希望核对细节',
+      citations: [{ messageId: 1, quote: '先看清单' }, { messageId: 2, quote: '再核对配件' }],
+    }] })
+  }, signal)
+  assert.deepEqual(result[0].citations.map((item) => item.messageId), [11, 13])
+  const pair = { ...selected, consent: { ...ids, approved: chosen.slice(-2) } }
+  let calls = 0
+  await assert.rejects(observeSelected(pair, async () => { calls++; return '' }, signal), /两条/)
+  assert.equal(calls, 0)
+})
+
 test('does not invoke the provider without sufficient explicitly selected source material', async () => {
   let calls = 0
   const insufficient = { ...context, consent: { ...ids, approved: approved.slice(0, 1) } }
