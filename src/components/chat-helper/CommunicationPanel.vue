@@ -22,11 +22,6 @@ export interface CommunicationPanelOptions {
   copy: (text: string) => Promise<void>
 }
 
-function errorText(error: unknown, fallback: string): string {
-  const detail = error instanceof Error ? error.message.trim() : ''
-  return detail ? `${fallback}：${detail}` : fallback
-}
-
 export function createCommunicationPanelController(options: CommunicationPanelOptions) {
   const initialState: CommunicationPanelState = {
     mode: 'auto',
@@ -116,7 +111,12 @@ export function createCommunicationPanelController(options: CommunicationPanelOp
     copyingVersion = version
     try {
       if (options.beforeCopy) {
-        const allowed = await options.beforeCopy()
+        let allowed = false
+        try {
+          allowed = await options.beforeCopy()
+        } catch {
+          // A failed authorization check must never suggest copying manually.
+        }
         if (version !== requestId || state.suggestion !== text) return
         if (!allowed) {
           invalidateDraft()
@@ -128,10 +128,10 @@ export function createCommunicationPanelController(options: CommunicationPanelOp
       if (version !== requestId || state.suggestion !== text) return
       state.copyStatus = '已复制建议，请自行确认后发送'
       state.error = ''
-    } catch (error) {
+    } catch {
       if (version !== requestId || state.suggestion !== text) return
       state.copyStatus = ''
-      state.error = errorText(error, '复制失败，请手动选中建议文本复制')
+      state.error = '复制失败，请手动选中建议文本复制'
     } finally {
       if (copyingVersion === version) copyingVersion = undefined
     }

@@ -33,6 +33,7 @@ interface PanelController {
 interface ControllerOptions {
   prepare: (brief: Brief) => unknown
   generate: (brief: Brief) => Promise<string>
+  beforeCopy?: () => Promise<boolean>
   copy: (text: string) => Promise<void>
 }
 
@@ -297,6 +298,52 @@ test('生成失败与空返回都给出中文错误并复位 loading', async () 
   assert.equal(empty.state.loading, false)
 })
 
+test('授权核对拒绝或抛错时清除建议，不提示手动绕过核对', async () => {
+  for (const throws of [false, true]) {
+    let writes = 0
+    const controller = createController({
+      generate: async () => '待核对的建议',
+      beforeCopy: async () => {
+        if (throws) throw new Error('private diagnostic')
+        return false
+      },
+      copy: async () => {
+        writes += 1
+      },
+    })
+    controller.state.incoming = '明天方便吗？'
+    await controller.generate()
+    await controller.copySuggestion()
+    assert.equal(writes, 0)
+    assert.equal(controller.state.suggestion, '')
+    assert.match(controller.state.error, /重新预览/)
+    assert.doesNotMatch(controller.state.error, /手动|private diagnostic/)
+    controller.dispose()
+  }
+})
+
+test('旧授权核对失败不会撤销新生成的同文建议', async () => {
+  const check = deferred<boolean>()
+  let writes = 0
+  const controller = createController({
+    generate: async () => '相同建议',
+    beforeCopy: () => check.promise,
+    copy: async () => {
+      writes += 1
+    },
+  })
+  controller.state.incoming = '明天方便吗？'
+  await controller.generate()
+  const previous = controller.copySuggestion()
+  await controller.generate()
+  check.reject(new Error('private diagnostic'))
+  await previous
+  assert.equal(writes, 0)
+  assert.equal(controller.state.suggestion, '相同建议')
+  assert.equal(controller.state.error, '')
+  controller.dispose()
+})
+
 test('复制建议给出成功与失败反馈，复制期间建议被替换时忽略旧结果', async () => {
   let copied = ''
   const ok = createController({
@@ -322,7 +369,8 @@ test('复制建议给出成功与失败反馈，复制期间建议被替换时�
   await denied.generate()
   await denied.copySuggestion()
   assert.equal(denied.state.copyStatus, '')
-  assert.equal(denied.state.error, '复制失败，请手动选中建议文本复制：denied')
+  assert.equal(denied.state.error, '复制失败，请手动选中建议文本复制')
+  assert.ok(denied.state.suggestion)
 
   const none = createController()
   await none.copySuggestion()
