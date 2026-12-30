@@ -113,7 +113,13 @@ function changePair() {
   clearPreview()
   emit('identity')
 }
-watch([meId, otherId], changePair, { flush: 'sync' })
+watch([meId, otherId], ([me, other], [previousMe, previousOther]) => {
+  // Keep a query entered before the initial choice, never one from another participant.
+  if ((previousMe && previousMe !== me) || (previousOther && previousOther !== other)) {
+    historyKeyword.value = ''
+  }
+  changePair()
+}, { flush: 'sync' })
 watch(pasted, clearPreview, { flush: 'sync' })
 watch(historyKeyword, clearPreview, { flush: 'sync' })
 watch(() => props.limits, invalidate, { flush: 'sync' })
