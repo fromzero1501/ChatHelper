@@ -47,3 +47,35 @@ export function createLocalScreenshot(
   }
   return { clear, replace }
 }
+
+// Native detection is optional. Never send pixels to a remote fallback.
+export interface LocalTextDetector {
+  detect(image: HTMLImageElement): Promise<readonly { rawValue: string }[]>
+}
+
+export function localTextDetector(): LocalTextDetector | undefined {
+  const api = globalThis as typeof globalThis & { TextDetector?: new () => LocalTextDetector }
+  try {
+    if (typeof api.TextDetector !== 'function') return
+    const detector = new api.TextDetector()
+    return typeof detector.detect === 'function' ? detector : undefined
+  } catch {
+    return undefined
+  }
+}
+
+export async function recognizeScreenshot(detector: LocalTextDetector, image: HTMLImageElement): Promise<ScreenshotLine[]> {
+  const blocks = await detector.detect(image)
+  const result: ScreenshotLine[] = []
+  let length = 0
+  for (const block of blocks) {
+    if (typeof block?.rawValue !== 'string') throw new Error('Invalid detection result')
+    for (const text of block.rawValue.split(/\r\n|[\r\n\u2028\u2029]/u)) {
+      if (!text.trim()) continue
+      length += text.length
+      if (result.length >= 100 || length > 12000) throw new Error('Crop the screenshot first')
+      result.push({ text, side: '' })
+    }
+  }
+  return result
+}

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createLocalScreenshot, pastedImage, transcribeLines } from './screenshot.ts'
+import { createLocalScreenshot, pastedImage, recognizeScreenshot, transcribeLines } from './screenshot.ts'
 import { parsePastedConversation } from './pasted-conversation.ts'
 
 const image = new File(['fixture'], 'test.png', { type: 'image/png' })
@@ -47,4 +47,18 @@ test('unsupported or invalid pictures never leave a stale preview', async () => 
   await assert.rejects(view.replace(new File(['bad'], 'bad.svg', { type: 'image/svg+xml' })))
   await assert.rejects(view.replace(image))
   assert.deepEqual(released, ['blob:fixture'])
+})
+
+test('detected text never guesses speakers or silently drops long conversations', async () => {
+  const imageElement = {} as HTMLImageElement
+  const detect = async () => [{ rawValue: '我：先确认\r\n 对方：好 \n' }, { rawValue: '价格：另谈' }]
+  const lines = await recognizeScreenshot({ detect }, imageElement)
+  assert.deepEqual(lines.map((row) => row.text), ['我：先确认', ' 对方：好 ', '价格：另谈'])
+  assert.ok(lines.every((row) => row.side === ''))
+  assert.throws(() => transcribeLines(lines))
+  const excess = ['文字\n'.repeat(101), '字'.repeat(12001)]
+  for (const rawValue of excess) {
+    await assert.rejects(recognizeScreenshot({ detect: async () => [{ rawValue }] }, imageElement))
+  }
+  assert.deepEqual(await recognizeScreenshot({ detect: async () => [] }, imageElement), [])
 })

@@ -1,12 +1,23 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue'
-import { createLocalScreenshot, pastedImage, transcribeLines, type ScreenshotLine } from '../../services/chat-helper/screenshot'
+import {
+  createLocalScreenshot,
+  localTextDetector,
+  pastedImage,
+  recognizeScreenshot,
+  transcribeLines,
+  type ScreenshotLine,
+} from '../../services/chat-helper/screenshot'
 
 const emit = defineEmits<{ append: [text: string]; invalidate: [] }>()
 const preview = ref('')
 const message = ref('')
 const loading = ref(false)
 const zoom = ref(false)
+const screenshotImage = ref<HTMLImageElement>()
+const detector = localTextDetector()
+const recognizing = ref(false)
+const hasInput = computed(() => lines.value.some((line) => line.side || line.text.length))
 const lines = ref<ScreenshotLine[]>([])
 const local = createLocalScreenshot(URL, async (url) => {
   const image = new Image()
@@ -22,9 +33,33 @@ function clear() {
   local.clear()
   preview.value = message.value = ''
   lines.value = []
-  loading.value = zoom.value = false
+  recognizing.value = loading.value = zoom.value = false
 }
 onBeforeUnmount(clear)
+
+async function recognize() {
+  const image = screenshotImage.value
+  if (!detector || !image || !preview.value || recognizing.value || hasInput.value) return
+  const ticket = version
+  recognizing.value = true
+  message.value = ''
+  try {
+    await image.decode()
+    if (ticket !== version || image !== screenshotImage.value) return
+    const detected = await recognizeScreenshot(detector, image)
+    if (ticket !== version || image !== screenshotImage.value || hasInput.value) return
+    if (!detected.length) {
+      message.value = '未识别到文字，请裁剪图片或手动录入。'
+      return
+    }
+    lines.value = detected
+    message.value = '请核对文字和顺序，移除时间等非对话内容，再逐条选择发言人。'
+  } catch {
+    if (ticket === version) message.value = '本机识别未完成，请裁剪到 100 行以内或手动录入。'
+  } finally {
+    if (ticket === version) recognizing.value = false
+  }
+}
 
 function addLine() {
   lines.value.push({ side: '', text: '' })
@@ -80,8 +115,8 @@ defineExpose({ paste, clear })
       </label>
       <span class="ml-2 text-xs">或点此按 Ctrl+V 粘贴图片</span>
     </div>
-    <p class="text-xs text-gray-500 dark:text-gray-400">图片仅在本机显示。对照截图手动录入，不会自动识别或发送。</p>
-    <p v-if="message" role="alert">{{ message }}</p>
+    <p class="text-xs text-gray-500 dark:text-gray-400">图片仅在本机显示，不会发给模型。{{ detector ? '可在录入前使用本机识别。' : '当前环境不支持本机识别，请对照截图手动录入。' }}</p>
+    <p v-if="message" role="status">{{ message }}</p>
     <div v-if="preview || loading" class="space-y-2">
       <div class="flex items-center gap-3">
         <span v-if="loading" role="status">正在读取图片…</span>
@@ -89,9 +124,18 @@ defineExpose({ paste, clear })
         <button type="button" class="ml-auto" @click="clear">移除截图和未添加的文字</button>
       </div>
       <div v-if="preview" class="max-h-64 overflow-auto rounded-md" tabindex="0" aria-label="截图预览">
-        <img :src="preview" alt="当前对话截图" :class="zoom ? 'max-w-none' : 'max-w-full'" />
+        <img ref="screenshotImage" :src="preview" alt="当前对话截图" :class="zoom ? 'max-w-none' : 'max-w-full'" />
       </div>
       <template v-if="preview">
+        <button
+          v-if="detector && !hasInput"
+          type="button"
+          class="text-primary-600 disabled:opacity-50 dark:text-primary-400"
+          :disabled="recognizing"
+          @click="recognize"
+        >
+          {{ recognizing ? '正在本机识别…' : '在本机提取文字' }}
+        </button>
         <div v-for="(line, index) in lines" :key="index" class="flex flex-wrap gap-2">
           <select v-model="line.side" :aria-label="`第 ${index + 1} 条发言人`" class="rounded border bg-transparent">
             <option value="" disabled>发言人</option>
