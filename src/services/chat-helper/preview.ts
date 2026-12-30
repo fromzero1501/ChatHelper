@@ -9,7 +9,11 @@ export function hasInlineQuote(content: string): boolean {
   const lines = content.split(/[\r\n\u2028\u2029]/u)
   for (const [index, line] of lines.entries()) {
     // Ignore invisible formatting only for attribution; keep the original message intact.
-    const text = line.replace(/\p{Cf}/gu, '').trimStart()
+    const text = line
+      .replace(/\p{Cf}/gu, '')
+      // Fold only fullwidth syntax, not symbols such as circled numbers.
+      .replace(/[［］０-９．]/gu, (char) => char.normalize('NFKC'))
+      .trimStart()
     if (forwardedHeader.test(text)) return true
     if (!text.startsWith('>') && !text.startsWith('＞')) continue
     const header = text.slice(1).trim()
