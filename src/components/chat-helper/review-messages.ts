@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 export const reviewMessages = {
   'zh-CN': {
+    discardSource: '切换来源会清空已粘贴的对话、截图校对和未保存的手写更正。放弃这些内容并切换吗？',
     older: '有一条旧决定，未自动应用',
     context: '旧记录只匹配到摘录，无法确认完整原文是否相同。请核对原话后再决定。',
     correction: '旧更正：',
@@ -15,6 +16,7 @@ export const reviewMessages = {
     mine: '我的更正：',
   },
   'zh-TW': {
+    discardSource: '切換來源會清除已貼上的對話、截圖校對和未儲存的手寫更正。要放棄這些內容並切換嗎？',
     older: '有一筆舊決定，未自動套用',
     context: '舊紀錄只符合摘錄，無法確認完整原文是否相同。請核對原話後再決定。',
     correction: '舊更正：',
@@ -29,6 +31,7 @@ export const reviewMessages = {
     mine: '我的更正：',
   },
   'en-US': {
+    discardSource: 'Switching sources clears pasted messages, screenshot edits and unsaved corrections. Discard them and switch?',
     older: 'An earlier decision was not applied',
     context: 'Only the excerpts match. Check the full messages before deciding whether this still applies.',
     correction: 'Earlier correction: ',
@@ -43,6 +46,7 @@ export const reviewMessages = {
     mine: 'My correction: ',
   },
   'ja-JP': {
+    discardSource: '切り替えると、貼り付けた会話、スクリーンショットの校正内容、未保存の訂正が消えます。破棄して切り替えますか？',
     older: '以前の判断は自動で適用されていません',
     context: '一致したのは抜粋のみです。判断する前に、元の発言全体を確認してください。',
     correction: '以前の訂正：',

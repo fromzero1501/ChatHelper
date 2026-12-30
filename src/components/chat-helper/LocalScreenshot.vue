@@ -218,7 +218,7 @@ function append() {
     message.value = '请核对每行的发言人和原文。'
   }
 }
-defineExpose({ paste, clear })
+defineExpose({ paste, clear, hasInput })
 </script>
 
 <template>

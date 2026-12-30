@@ -216,11 +216,14 @@ watch([meId, otherId], ([me, other], [previousMe, previousOther]) => {
 }, { flush: 'sync' })
 watch(pasted, clearPreview, { flush: 'sync' })
 watch(historyKeyword, clearPreview, { flush: 'sync' })
-watch([ids, useStyle, () => props.limits], () => {
-  const drafts = observations.value
+const unsavedDrafts = computed(() =>
+  observations.value
     .filter((row) => row.editing && row.draft.trim() &&
       (row.decision?.action !== 'correct' || row.draft !== row.decision.correction))
-    .map((row) => row.draft)
+    .map((row) => row.draft),
+)
+watch([ids, useStyle, () => props.limits], () => {
+  const drafts = unsavedDrafts.value
   if (drafts.length) detachedDrafts.value = [...new Set([...detachedDrafts.value, ...drafts])]
   invalidate()
 }, { flush: 'sync' })
@@ -244,6 +247,11 @@ function appendTranscript(text: string): string {
 
 async function switchSource(next: 'none' | 'session' | 'paste') {
   if (next === source.value && (next !== 'session' || loadingMembers.value || members.value.length)) return
+  if (next !== 'none' && next !== source.value) {
+    const hasDraft = pasted.value.trim() || screenshot.value?.hasInput ||
+      detachedDrafts.value.length || unsavedDrafts.value.length
+    if (hasDraft && !window.confirm(reviewText('discardSource'))) return
+  }
   const ticket = ++memberRevision
   loadingMembers.value = false
   screenshot.value?.clear()
