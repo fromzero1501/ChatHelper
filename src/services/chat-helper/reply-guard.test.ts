@@ -51,6 +51,15 @@ test('flags assertive payment, shipping, compensation, and refund promises', () 
   }
 })
 
+test('guards explicit payment promises without blocking questions or payment methods', () => {
+  for (const text of ['我明天支付尾款。', '我们会支付运费。', '我现在支付 300 元。', '这笔费用我来支付。']) {
+    assert.deepEqual(guardReply(text).violations, ['payment'], text)
+  }
+  for (const text of ['我可以支付定金吗？', '我不支付尾款。', '我支付宝暂时用不了。', '我支付方式还没选好。']) {
+    assert.equal(guardReply(text).ok, true, text)
+  }
+})
+
 test('preserves questions, negations, and hedged statements', () => {
   for (const text of preserved) {
     assert.deepEqual(guardReply(text), { ok: true, violations: [] }, text)
