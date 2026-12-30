@@ -241,7 +241,7 @@ async function readPair(): Promise<ReadyPreview> {
   return result
 }
 async function previewLocal() {
-  if (reviewing.value) return
+  if (reviewing.value || (source.value === 'paste' && detachedDrafts.value.length > 0)) return
   clearPreview()
   const ticket = revision
   pending.value = true
@@ -400,7 +400,7 @@ async function analyze() {
         <template v-else>如需保留更正，请先复制下方的临时文字。主动丢弃后即可修改对话或添加截图文字。</template>
       </p>
       <textarea @paste="screenshot?.paste($event)" v-model="pasted" :readonly="transcriptLocked" class="w-full rounded-lg border p-2 dark:bg-transparent" rows="4" aria-label="双方对话" placeholder="每行以 我： 或 对方： 开头，预览最近 100 条" />
-      <button type="button" :disabled="reviewing" class="text-primary-600 disabled:opacity-50" @click="previewLocal">本机预览</button>
+      <button type="button" :disabled="transcriptLocked" class="text-primary-600 disabled:opacity-50" @click="previewLocal">本机预览</button>
     </template>
     <template v-if="snapshot">
       <details v-if="detachedDrafts.length" class="rounded-md border px-3 py-2 text-sm">
