@@ -49,6 +49,23 @@ test('shipping inquiries and declined compensation route by the requested action
   assert.equal(selectExpert({ mode: 'negotiation', goal: '', incoming: '快递单号' }), 'negotiation')
 })
 
+test('separate private instructions stay local across pasted line endings', async () => {
+  let requests = 0
+  const session = createReplySession(async () => {
+    requests++
+    return '我先核实。'
+  })
+  for (const separator of ['\n', '\r\n', '\r', '\u2028', '\u2029']) {
+    const limits = `不要透露急着搬家${separator}不要提仓库地址`
+    await assert.rejects(session.generate({ ...input, limits, goal: '我急着搬家' }), /私密/)
+    await assert.rejects(session.generate({ ...input, limits, incoming: '仓库地址呢？' }), /私密/)
+    const amounts = `最高8536.00${separator}7200元以内`
+    await assert.rejects(session.generate({ ...input, limits: amounts, goal: '出价8536元' }), /私密/)
+    await assert.rejects(session.generate({ ...input, limits: amounts, goal: '出价7200元' }), /私密/)
+  }
+  assert.equal(requests, 0)
+})
+
 test('private amounts and phrases stay local despite display precision or spaced instructions', async () => {
   let calls = 0
   const session = createReplySession(async () => {

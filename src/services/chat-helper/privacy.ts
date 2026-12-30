@@ -22,7 +22,8 @@ export function overlapsPrivate(text: string, limits: string): boolean {
   if (!limits.trim()) return false
   const output = fold(text)
   if (!output) return false
-  for (const part of limits.split(/[\n，,。；;、]/u)) {
+  const lines = limits.split(/\r\n|[\r\n\u2028\u2029]/u)
+  for (const part of lines.flatMap((line) => line.split(/[，,。；;、]/u))) {
     const literal = part.trim().replace(
       /^(?:请勿|不要|不能|不许|别|不)(?:对外|主动)?(?:透露|告诉对方|提及|说出|说|提|公开|泄露)[：:\s]*/u,
       ''
@@ -30,7 +31,8 @@ export function overlapsPrivate(text: string, limits: string): boolean {
     const phrase = fold(literal)
     if (phrase && output.includes(phrase)) return true
   }
-  const protectedAmounts = amounts(limits)
+  // Preserve the existing joined-digit check and also protect each line independently.
+  const protectedAmounts = lines.length === 1 ? amounts(limits) : [...amounts(limits), ...lines.flatMap(amounts)]
   if (protectedAmounts.some((amount) => output.includes(fold(amount)))) return true
   // Compare equivalent decimal spellings without rounding or matching a shorter prefix.
   if (!protectedAmounts.some((amount) => amount.endsWith('0') && amount.includes('.'))) return false
