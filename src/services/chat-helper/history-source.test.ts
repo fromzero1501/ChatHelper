@@ -292,6 +292,26 @@ test('distinguishes a capped preview from an exhausted search without reading mo
   }
 })
 
+test('orders same-second local hits like recent messages before applying the related limit', async () => {
+  const members = [member(1, 'owner-p', '我'), member(2, 'other-p', '对方')]
+  const earlier = message(40, 1, 'owner-p', '我', 99, '确认数量')
+  const first = message(11, 2, 'other-p', '对方', 100, '确认时间')
+  const second = message(12, 1, 'owner-p', '我', 100, '确认名单')
+  const last = message(13, 2, 'other-p', '对方', 100, '确认地址')
+  for (const search of [[last, second, first, earlier], [first, last, second, earlier]]) {
+    const { services } = stubServices({ session: session(), members, recent: [last], search })
+    const result = await loadSessionHistoryPreview(
+      { sessionId: SESSION_ID, keywords: ['确认'], recentLimit: 1, relatedLimit: 2 },
+      services
+    )
+    assert.equal(result.status, 'ready')
+    if (result.status !== 'ready') return
+    assert.deepEqual(result.selection.recent.map((row) => row.messageId), [13])
+    assert.deepEqual(result.selection.related.map((row) => row.messageId), [12, 13])
+    assert.deepEqual(result.selection.messages.map((row) => row.messageId), [12, 13])
+  }
+})
+
 test('only participant text survives recent and search, including conflicting recall records', async () => {
   const members = [member(1, 'owner-p', '阿明'), member(2, 'other-p', '阿明')]
   const mine = message(1, 1, 'owner-p', '阿明', 10, '确认时间')

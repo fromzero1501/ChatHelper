@@ -170,7 +170,11 @@ function mergeRows(...groups: readonly (readonly MessageRecord[])[]): MessageRec
       }
     }
   }
-  return [...byId.values()].filter((row): row is MessageRecord => row !== null)
+  // Search has no tie breaker. Match the recent query’s chronological (timestamp, id) order
+  // before selectHistory uses input position to break ties and trim each window.
+  return [...byId.values()]
+    .filter((row): row is MessageRecord => row !== null)
+    .sort((a, b) => a.timestamp - b.timestamp || a.id - b.id)
 }
 
 function toHistoryMessages(sessionId: string, rows: readonly MessageRecord[]): HistoryMessage[] {
