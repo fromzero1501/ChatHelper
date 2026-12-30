@@ -2,12 +2,17 @@
 import { selectHistory, type HistorySelectionInput, type SelectedHistoryMessage } from './history'
 import { analyzeUserStyle } from './style'
 
+// The export stores the quoted text and reply together. Never rewrite either part.
+export function hasInlineQuote(content: string): boolean {
+  return /^\s*>[^\n]+[:：][^\n]*\n/.test(content)
+}
+
 // This preview contains raw local data and must never be serialized as a model request.
 export function makeLocalPreview(input: HistorySelectionInput) {
   const { messages } = selectHistory(input)
   const own = messages.filter((row) => row.role === 'me')
   // Some text exports inline another speaker’s quote above the reply. Keep the original intact.
-  const samples = input.manualEntry ? [] : own.filter((row) => !/^\s*>[^\n]+[:：][^\n]*\n/.test(row.content))
+  const samples = input.manualEntry ? [] : own.filter((row) => !hasInlineQuote(row.content))
   const counterpart = messages.filter((row) => row.role === 'other')
   return {
     messages,

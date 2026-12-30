@@ -67,6 +67,7 @@ export function resolveClearSelection(
 </script>
 
 <script setup lang="ts">
+import { hasInlineQuote } from '../../services/chat-helper/preview'
 import { computed } from 'vue'
 
 const props = defineProps<{
@@ -161,6 +162,12 @@ function clearSelection() {
             <span
               class="whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-sm leading-relaxed text-gray-800 dark:text-gray-100"
             >
+              <span
+                v-if="hasInlineQuote(row.content)"
+                class="block text-xs font-medium text-amber-800 dark:text-amber-300"
+              >
+                疑似含引用，勾选后将连同引用原文一起分享。
+              </span>
               {{ row.content }}
             </span>
           </span>

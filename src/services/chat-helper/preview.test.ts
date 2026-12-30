@@ -4,7 +4,7 @@ import { buildStyleHints } from './style-hints.ts'
 import { selectHistory } from './history.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { approvedExcerpts, makeLocalPreview } from './preview.ts'
+import { hasInlineQuote, approvedExcerpts, makeLocalPreview } from './preview.ts'
 
 const target = { sessionId: 'chat', meId: 'me', otherId: 'seller' }
 const input = {
@@ -14,6 +14,14 @@ const input = {
     content: ['请问价格', '可以自提', '其他人私信', '稍后联系'][i],
   })),
 }
+
+test('区分会连同回复分享的引用前缀和普通消息', () => {
+  assert.equal(hasInlineQuote('> 联系人: 原话\n我的回复'), true)
+  assert.equal(hasInlineQuote('  > 联系人：原话\r\n我的回复'), true)
+  assert.equal(hasInlineQuote('明天 10:00 见\n带上清单'), false)
+  assert.equal(hasInlineQuote('价格 > 100 元\n请确认'), false)
+  assert.equal(hasInlineQuote('> 100 元'), false)
+})
 
 test('手工标注的本人原话仍可引用，但不会形成风格摘要', () => {
   const text = Array.from({ length: 7 }, (_, i) => `我：明天见吧${i}！`).concat('对方：几点见？').join('\n')
