@@ -59,6 +59,7 @@ const props = defineProps<{
   meId: string
   otherId: string
   busy: boolean
+  showProgress?: boolean
   selectedCount: number
 }>()
 
@@ -173,7 +174,7 @@ function requestPreview() {
       <span role="status" aria-live="polite" class="text-xs text-gray-600 dark:text-gray-300">
         已选聊天记录：{{ props.selectedCount }} 条
       </span>
-      <span v-if="props.busy" class="text-xs text-gray-500 dark:text-gray-400">正在处理，请稍候…</span>
+      <span v-if="props.busy && props.showProgress !== false" class="text-xs text-gray-500 dark:text-gray-400">正在处理，请稍候…</span>
     </div>
   </section>
 </template>

@@ -315,7 +315,7 @@ function previewError(cause: unknown): string {
 }
 
 async function previewLocal() {
-  if (reviewing.value || (source.value === 'paste' && detachedDrafts.value.length > 0)) return
+  if (transcriptLocked.value) return
   clearPreview()
   const ticket = revision
   pending.value = true
@@ -464,7 +464,7 @@ async function analyze() {
         <input
           v-model="historyKeyword"
           type="search"
-          :disabled="reviewing"
+          :disabled="transcriptLocked"
           autocomplete="off"
           maxlength="80"
           placeholder="输入一个关键词，再点预览"
@@ -475,7 +475,7 @@ async function analyze() {
       <p v-if="historyKeyword.trim()" class="text-xs text-gray-500 dark:text-gray-400">
         预览会同时列出最近发言和最多 10 条相关原文。关键词仅用于检索，不单独发给模型。
       </p>
-      <HistoryScopePicker v-model:me-id="meId" v-model:other-id="otherId" :members="members" :busy="pending || loadingMembers || reviewing" :selected-count="ids.length" @preview="previewLocal" />
+      <HistoryScopePicker v-model:me-id="meId" v-model:other-id="otherId" :members="members" :busy="pending || loadingMembers || transcriptLocked" :show-progress="pending || loadingMembers" :selected-count="ids.length" @preview="previewLocal" />
     </template>
     <template v-if="source === 'paste'">
       <LocalScreenshot ref="screenshot" :transcript-locked="transcriptLocked" :append-transcript="appendTranscript" />
@@ -490,7 +490,7 @@ async function analyze() {
       <details v-if="detachedDrafts.length" class="rounded-md border px-3 py-2 text-sm">
         <summary class="cursor-pointer font-medium">未保存的手写更正（{{ detachedDrafts.length }}）</summary>
         <p class="my-2 text-xs text-gray-600 dark:text-gray-300">
-          已解除与原话的关联。文字仅留在当前预览，不发送给模型。重新预览或清除背景后会消失。
+          {{ reviewText('detachedHelp') }}
         </p>
         <textarea
           v-for="(text, index) in detachedDrafts"

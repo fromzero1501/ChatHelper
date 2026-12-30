@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 export const reviewMessages = {
   'zh-CN': {
+    detachedHelp: '更正已与原话解除关联，不会发送给模型。请复制需要保留的文字，再丢弃临时文字以继续编辑或重新预览。清除背景也会删除这些文字。'
     discardSource: '切换来源会清空已粘贴的对话、截图校对和未保存的手写更正。放弃这些内容并切换吗？',
     older: '有一条旧决定，未自动应用',
     context: '旧记录只匹配到摘录，无法确认完整原文是否相同。请核对原话后再决定。',
@@ -16,6 +17,7 @@ export const reviewMessages = {
     mine: '我的更正：',
   },
   'zh-TW': {
+    detachedHelp: '更正已與原話解除關聯，不會傳送給模型。請複製要保留的文字，再捨棄暫存文字以繼續編輯或重新預覽。清除背景也會刪除這些文字。'
     discardSource: '切換來源會清除已貼上的對話、截圖校對和未儲存的手寫更正。要放棄這些內容並切換嗎？',
     older: '有一筆舊決定，未自動套用',
     context: '舊紀錄只符合摘錄，無法確認完整原文是否相同。請核對原話後再決定。',
@@ -31,6 +33,7 @@ export const reviewMessages = {
     mine: '我的更正：',
   },
   'en-US': {
+    detachedHelp: 'These corrections are no longer linked to messages or sent to the model. Copy what you need, then discard the temporary text to edit or preview again. Clearing the context also removes this text.'
     discardSource: 'Switching sources clears pasted messages, screenshot edits and unsaved corrections. Discard them and switch?',
     older: 'An earlier decision was not applied',
     context: 'Only the excerpts match. Check the full messages before deciding whether this still applies.',
@@ -46,6 +49,7 @@ export const reviewMessages = {
     mine: 'My correction: ',
   },
   'ja-JP': {
+    detachedHelp: '訂正内容は元の発言から切り離され、モデルには送信されません。必要な部分をコピーし、一時テキストを破棄すると編集や再プレビューができます。背景を消去するとこのテキストも消えます。'
     discardSource: '切り替えると、貼り付けた会話、スクリーンショットの校正内容、未保存の訂正が消えます。破棄して切り替えますか？',
     older: '以前の判断は自動で適用されていません',
     context: '一致したのは抜粋のみです。判断する前に、元の発言全体を確認してください。',
