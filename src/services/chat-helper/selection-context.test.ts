@@ -4,6 +4,8 @@ import test from 'node:test'
 import { canCopySelection, confirmSelection, refreshSelection, type ReadyPreview } from './selection-context.ts'
 import { selectHistory } from './history.ts'
 import { draftWithHistory } from './context-draft.ts'
+import { appendPastedTranscript, parsePastedConversation } from './pasted-conversation.ts'
+import { transcribeLines } from './screenshot.ts'
 
 const scope = { sessionId: 'local-a', meId: 'owner', otherId: 'buyer' }
 function create(content = '想确认一下价格'): ReadyPreview {
@@ -13,6 +15,36 @@ function create(content = '想确认一下价格'): ReadyPreview {
   ] })
   return { status: 'ready', ...scope, selection }
 }
+
+test('mixed transcript drops expired approvals at the preview boundary', () => {
+  const sessionId = 'pasted:window'
+  const preview = (text: string): ReadyPreview => {
+    const input = parsePastedConversation(text, sessionId)
+    const selection = selectHistory({ ...input, recentLimit: 100 })
+    return { status: 'ready', sessionId, meId: 'self', otherId: 'peer', selection }
+  }
+  const pasted = Array.from({ length: 100 }, (_, i) => `对方：合成消息${i + 1}`).join('\n')
+  const previous = confirmSelection(preview(pasted), [1, 100], false)
+  const transcript = transcribeLines([
+    { side: '我', text: '我来核实' },
+    { side: '对方', text: '未勾选的追问' },
+  ])
+  const latest = preview(appendPastedTranscript(pasted, transcript))
+  assert.equal(latest.selection.messages.length, 100)
+  assert.throws(() => refreshSelection(previous, latest))
+
+  const current = confirmSelection(latest, [101, 100], true)
+  assert.equal(current.useStyle, false)
+  const request = draftWithHistory(
+    { incoming: '请确认', goal: '', mode: 'auto' },
+    new AbortController().signal,
+    refreshSelection(current, latest)
+  )
+  assert.deepEqual(JSON.parse(request.user).history, [
+    { role: 'other', content: '合成消息100' },
+    { role: 'me', content: '我来核实' },
+  ])
+})
 
 test('omits unapproved messages and rejects stale or repeated identifiers', () => {
   const preview = create()
