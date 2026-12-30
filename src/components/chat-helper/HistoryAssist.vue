@@ -182,8 +182,7 @@ watch([meId, otherId], ([me, other], [previousMe, previousOther]) => {
 }, { flush: 'sync' })
 watch(pasted, clearPreview, { flush: 'sync' })
 watch(historyKeyword, clearPreview, { flush: 'sync' })
-watch(() => props.limits, invalidate, { flush: 'sync' })
-watch([ids, useStyle], () => {
+watch([ids, useStyle, () => props.limits], () => {
   const drafts = observations.value
     .filter((row) => row.editing && row.draft.trim() &&
       (row.decision?.action !== 'correct' || row.draft !== row.decision.correction))
