@@ -20,6 +20,7 @@ const detector = localTextDetector()
 const recognizing = ref(false)
 const hasInput = computed(() => lines.value.some((line) => line.side || line.text.length))
 const lines = ref<ScreenshotLine[]>([])
+const replacement = ref<File>()
 const local = createLocalScreenshot(URL, async (url) => {
   const image = new Image()
   image.src = url
@@ -31,6 +32,7 @@ const ready = computed(() => lines.value.length > 0 && lines.value.every((row) =
 
 function clear() {
   version++
+  replacement.value = undefined
   local.clear()
   preview.value = message.value = ''
   lines.value = []
@@ -85,6 +87,20 @@ function addLine() {
 }
 
 async function show(file: File) {
+  if (hasInput.value) {
+    replacement.value = file
+    return
+  }
+  await replaceImage(file)
+}
+
+async function confirmReplacement() {
+  const file = replacement.value
+  if (!file) return
+  await replaceImage(file)
+}
+
+async function replaceImage(file: File) {
   clear()
   emit('invalidate')
   const ticket = version
@@ -136,6 +152,13 @@ defineExpose({ paste, clear })
     </div>
     <p class="text-xs text-gray-500 dark:text-gray-400">图片仅在本机显示，不会发给模型。{{ detector ? '可在录入前使用本机识别。' : '当前环境不支持本机识别，请对照截图手动录入。' }}</p>
     <p v-if="message" role="status">{{ message }}</p>
+    <div v-if="replacement" role="alert" class="space-y-2 rounded-md border border-amber-400 p-2">
+      <p>替换截图会清空本次尚未添加的校对文字。要保留文字，请先添加到下方。</p>
+      <div class="flex flex-wrap gap-3">
+        <button type="button" class="font-medium text-primary-600 dark:text-primary-400" @click="replacement = undefined">保留当前截图</button>
+        <button type="button" @click="confirmReplacement">放弃校对并替换</button>
+      </div>
+    </div>
     <div v-if="preview || loading" class="space-y-2">
       <div class="flex items-center gap-3">
         <span v-if="loading" role="status">正在读取图片…</span>
