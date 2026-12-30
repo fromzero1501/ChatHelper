@@ -62,9 +62,12 @@ function mountHistory() {
     return exports
   }
   const props = vue.reactive({ sessionId: 'fixture', limits: '' })
+  let exposed: Record<string, unknown> = {}
   const component = evaluate(script.content).default
   const state = vue.proxyRefs(component.setup(props, {
-    expose: () => {},
+    expose: (value: Record<string, unknown>) => {
+      exposed = value
+    },
     emit: (event: string) => events.push(event),
   }))
   const render = evaluate(template.code).render
@@ -84,6 +87,9 @@ function mountHistory() {
   }
   return {
     state,
+    exposed,
+    evaluate,
+    modules,
     props,
     control,
     click,
@@ -143,4 +149,46 @@ test('私密限制变化后保留手写更正，临时文字处理前锁定关�
   await click('选择会话记录')
   assert.equal(search().disabled, false)
   assert.equal(picker().busy, false)
+})
+
+test('主动收起可取消，确认后才关闭；更换会话必须直接清除', async () => {
+  const panel = mountHistory()
+  await panel.click('粘贴双方对话 / 截图')
+  panel.state.pasted = '对方：合成示例'
+  const filename = 'ConversationAssist.vue'
+  const source = readFileSync(new URL(filename, import.meta.url), 'utf8')
+  const { descriptor, errors } = parse(source, { filename })
+  assert.deepEqual(errors, [])
+  const app = compileScript(descriptor, { id: 'conversation-assist' })
+  let resets = 0
+  const session = { reset: () => { resets++ } }
+  const props = vue.reactive({ sessionId: 'first' })
+  panel.modules['../../services/chat-helper/reply'] = { createReplySession: () => session }
+  const component = panel.evaluate(app.content).default
+  const state = vue.proxyRefs(component.setup(props, { expose: () => {}, emit: () => {} }))
+  state.history = panel.exposed
+  state.toggle()
+  assert.equal(state.open, true)
+  const initial = resets
+  state.toggle()
+  assert.equal(state.open, true)
+  assert.equal(panel.state.pasted, '对方：合成示例')
+  assert.equal(resets, initial)
+  assert.equal(panel.counts().prompts, 1)
+  props.sessionId = 'second'
+  assert.equal(state.open, false)
+  assert.equal(panel.counts().prompts, 1)
+  assert.ok(resets > initial)
+  const fresh = mountHistory()
+  state.history = fresh.exposed
+  state.toggle()
+  state.toggle()
+  assert.equal(state.open, false)
+  assert.equal(fresh.counts().prompts, 0)
+  state.history = panel.exposed
+  panel.accept()
+  state.toggle()
+  state.toggle()
+  assert.equal(state.open, false)
+  assert.equal(panel.counts().prompts, 2)
 })

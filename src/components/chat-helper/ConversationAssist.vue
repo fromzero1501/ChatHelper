@@ -78,8 +78,12 @@ function close() {
 }
 
 function toggle() {
-  if (open.value) close()
-  else open.value = true
+  if (!open.value) {
+    open.value = true
+    return
+  }
+  if (history.value?.confirmClose() === false) return
+  close()
 }
 
 watch(scope, close, { flush: 'sync' })

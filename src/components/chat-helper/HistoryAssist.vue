@@ -245,13 +245,15 @@ function appendTranscript(text: string): string {
   }
 }
 
+function confirmDiscard(closing = false) {
+  const hasDraft = pasted.value.trim() || screenshot.value?.hasInput ||
+    detachedDrafts.value.length || unsavedDrafts.value.length
+  return !hasDraft || window.confirm(reviewText(closing ? 'discardOnClose' : 'discardSource'))
+}
+
 async function switchSource(next: 'none' | 'session' | 'paste') {
   if (next === source.value && (next !== 'session' || loadingMembers.value || members.value.length)) return
-  if (next !== 'none' && next !== source.value) {
-    const hasDraft = pasted.value.trim() || screenshot.value?.hasInput ||
-      detachedDrafts.value.length || unsavedDrafts.value.length
-    if (hasDraft && !window.confirm(reviewText('discardSource'))) return
-  }
+  if (next !== 'none' && next !== source.value && !confirmDiscard()) return
   const ticket = ++memberRevision
   loadingMembers.value = false
   screenshot.value?.clear()
@@ -338,7 +340,7 @@ async function approved(): Promise<ApprovedContext | undefined> {
   if (ticket !== revision) throw new Error('选择已发生变化，请重新生成。')
   return refreshSelection(value, latest)
 }
-defineExpose({ approved })
+defineExpose({ approved, confirmClose: () => confirmDiscard(true) })
 function stopAnalysis() {
   if (!analysis) return
   revision++
