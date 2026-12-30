@@ -106,6 +106,8 @@ function splitClauses(text: string): Clause[] {
     .normalize('NFKC')
     .replace(/[\u200B-\u200D\uFEFF]/g, '')
     .replace(/\r\n?|[\u2028\u2029]/gu, '\n')
+    // Keep thousands separators inside monetary amounts from ending the clause.
+    .replace(/(?<=\d),(?=\d{3}(?!\d))/gu, '')
   const result: Clause[] = []
   for (const match of normalized.matchAll(/([^，,。！!？?；;\n:：]+)([，,。！!？?；;\n:：]*)/gu)) {
     const body = (match[1] ?? '').replace(/\s+/g, '')

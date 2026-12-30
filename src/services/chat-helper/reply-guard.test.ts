@@ -96,6 +96,20 @@ test('checks explicit promises without mistaking concessions or previous lines f
   }
 })
 
+test('grouped amounts do not split refund and compensation promises into separate clauses', () => {
+  for (const [text, kind] of [
+    ['我给您退1,200元。', 'refund'],
+    ['我们赔您１，２００．５０元。', 'compensation'],
+    ['我这边给你退12,345,678块。', 'refund'],
+  ] as const) {
+    assert.deepEqual(guardReply(text).violations, [kind], text)
+  }
+  for (const text of ['我给您退1,200元可以吗？', '我不会给您退1,200元。', '报价1,200元。']) {
+    assert.equal(guardReply(text).ok, true, text)
+  }
+  assert.deepEqual(guardReply('先核实吗，今天就发货。').violations, ['shipping'])
+})
+
 test('preserves questions, negations, and hedged statements', () => {
   for (const text of preserved) {
     assert.deepEqual(guardReply(text), { ok: true, violations: [] }, text)
