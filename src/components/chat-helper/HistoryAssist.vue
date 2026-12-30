@@ -393,7 +393,7 @@ async function analyze() {
       <HistoryScopePicker v-model:me-id="meId" v-model:other-id="otherId" :members="members" :busy="pending || loadingMembers || reviewing" :selected-count="ids.length" @preview="previewLocal" />
     </template>
     <template v-if="source === 'paste'">
-      <LocalScreenshot ref="screenshot" @append="appendTranscript" />
+      <LocalScreenshot ref="screenshot" :reviewing="reviewing" @append="appendTranscript" />
       <textarea @paste="screenshot?.paste($event)" v-model="pasted" class="w-full rounded-lg border p-2 dark:bg-transparent" rows="4" aria-label="双方对话" placeholder="每行以 我： 或 对方： 开头，预览最近 100 条" />
       <button type="button" :disabled="reviewing" class="text-primary-600 disabled:opacity-50" @click="previewLocal">本机预览</button>
     </template>

@@ -14,6 +14,7 @@ import {
   type ScreenshotLine,
 } from '../../services/chat-helper/screenshot'
 
+const props = defineProps<{ reviewing: boolean }>()
 const emit = defineEmits<{ append: [text: string] }>()
 const preview = ref('')
 const message = ref('')
@@ -37,6 +38,7 @@ let pendingImage: ReturnType<typeof makePreview> | undefined
 let version = 0
 const usage = computed(() => screenshotUsage(lines.value))
 const ready = computed(() =>
+  !props.reviewing &&
   !bulkText.value.length && !usage.value.exceedsLimit && lines.value.length > 0 &&
   lines.value.every((row) => row.side && row.text.trim()),
 )
@@ -279,6 +281,7 @@ defineExpose({ paste, clear })
         </div>
         <div class="flex flex-wrap gap-3 text-primary-600 dark:text-primary-400">
           <button type="button" :disabled="usage.count >= MAX_SCREENSHOT_LINES" @click="addLine">再录一条</button>
+          <p v-if="reviewing" role="status" class="text-xs text-gray-600 dark:text-gray-300">请先保存或取消手写更正，再添加截图文字。校对内容会保留。</p>
           <button type="button" class="disabled:opacity-50" :disabled="!ready" @click="append">添加到下方文字并移除截图</button>
         </div>
       </template>
