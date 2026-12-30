@@ -118,6 +118,11 @@ function originalRemarks(observation: Observation) {
 }
 const hints = computed(() => snapshot.value ? buildStyleHints(makeLocalPreview(confirmSelection(snapshot.value, [], false).input).style) : [])
 
+function withdrawMessage(messageId: number) {
+  if (pending.value || !ids.value.includes(messageId)) return
+  ids.value = ids.value.filter((id) => id !== messageId)
+}
+
 function invalidate() {
   revision++
   analysis?.abort()
@@ -316,6 +321,25 @@ async function analyze() {
     </template>
     <template v-if="snapshot">
       <HistoryPreview :rows="rows" :selected-ids="ids" :busy="pending" @change="ids = [...$event]" />
+      <details v-if="selected.length" class="rounded-lg border border-gray-200 p-2 dark:border-gray-700">
+        <summary class="cursor-pointer text-sm font-medium">核对将发给模型的历史原话（{{ selected.length }} 条）</summary>
+        <p class="mt-2 text-xs text-gray-600 dark:text-gray-300">生成回复会附带以下全部原话，分析对方时只附带对方的发言。原文中的个人信息不会自动隐藏。</p>
+        <ol class="mt-2 max-h-60 space-y-3 overflow-y-auto">
+          <li v-for="entry in selected" :key="entry.messageId" class="min-w-0 text-xs">
+            <div class="flex flex-wrap items-baseline justify-between gap-2">
+              <span class="font-medium">{{ entry.role === 'me' ? '我 · 仅回复' : '对方 · 回复和分析' }} · #{{ entry.messageId }}</span>
+              <button
+                type="button"
+                class="text-primary-600 hover:underline disabled:opacity-50 dark:text-primary-400"
+                :disabled="pending"
+                :aria-label="`取消勾选第 ${entry.messageId} 条原话`"
+                @click="withdrawMessage(entry.messageId)"
+              >取消勾选</button>
+            </div>
+            <p class="mt-1 whitespace-pre-wrap break-words">{{ entry.content }}</p>
+          </li>
+        </ol>
+      </details>
       <label v-if="hints.length" class="block"><input v-model="useStyle" type="checkbox" /> 仅参考我的表达习惯：{{ hints.join('，') }}</label>
       <section aria-label="发送范围" class="space-y-1 rounded-md border px-3 py-2 text-xs">
         <div class="flex flex-wrap items-baseline justify-between gap-2">
