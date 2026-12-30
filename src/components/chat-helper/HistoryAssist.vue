@@ -109,6 +109,17 @@ async function review(row: ReviewRow, decision: StoredReviewDecision | null) {
       await vault?.save(reviewTarget(target), { ...profileScope(target), observation: row.observation, ...decision })
     } else {
       await vault?.delete(reviewTarget(target), row.observation)
+      if (ticket !== revision) return
+      if (vault) {
+        // The current decision was removed even if reading the older entry fails.
+        row.legacyDecision = null
+        try {
+          const legacy = await vault.load(target, row.observation)
+          if (ticket === revision) row.legacyDecision = legacy
+        } catch {
+          if (ticket === revision) error.value = '已撤销当前决定，但未能读取旧决定。请检查本机存储后重试。'
+        }
+      }
     }
     if (ticket !== revision) return
     row.decision = decision
