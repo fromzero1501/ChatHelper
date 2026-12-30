@@ -6,11 +6,14 @@ import { analyzeUserStyle } from './style'
 const forwardedHeader = /^(?:\[(?:合并转发|转发|引用|聊天记录)\]|【(?:合并转发|转发|引用|聊天记录)】|引用[:：])/u
 
 export function hasInlineQuote(content: string): boolean {
-  for (const line of content.split(/[\r\n\u2028\u2029]/u)) {
+  const lines = content.split(/[\r\n\u2028\u2029]/u)
+  for (const [index, line] of lines.entries()) {
     const text = line.trimStart()
     if (forwardedHeader.test(text)) return true
     if (!text.startsWith('>') && !text.startsWith('＞')) continue
     const header = text.slice(1).trim()
+    // An anonymous export quotes even numeric messages as "> text" above a reply.
+    if (header && index < lines.length - 1 && /^\s/u.test(text.slice(1))) return true
     // A standalone comparison such as ">100 元" is not a quotation.
     if (header && !/^[=＝]?\s*\d+(?:\.\d+)?\s*(?:元|件|个|%|％)?$/u.test(header)) return true
   }
