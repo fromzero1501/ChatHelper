@@ -19,6 +19,8 @@ const props = defineProps<{ sessionId: string; limits: string }>()
 const emit = defineEmits<{ invalidate: []; identity: [] }>()
 const services = { data: useDataService(), messages: useMessageService() }
 const members = shallowRef<{ id: string; label: string }[]>([])
+const loadingMembers = ref(false)
+let memberRevision = 0
 const source = ref<'none' | 'session' | 'paste'>('none')
 const pasted = ref('')
 const historyKeyword = ref('')
@@ -116,7 +118,11 @@ watch(pasted, clearPreview, { flush: 'sync' })
 watch(historyKeyword, clearPreview, { flush: 'sync' })
 watch(() => props.limits, invalidate, { flush: 'sync' })
 watch([ids, useStyle], invalidate, { flush: 'sync' })
-onBeforeUnmount(() => { revision++; analysis?.abort() })
+onBeforeUnmount(() => {
+  memberRevision++
+  revision++
+  analysis?.abort()
+})
 
 const screenshot = ref<InstanceType<typeof LocalScreenshot>>()
 function appendTranscript(text: string) {
@@ -124,6 +130,9 @@ function appendTranscript(text: string) {
 }
 
 async function switchSource(next: 'none' | 'session' | 'paste') {
+  if (next === source.value && (next !== 'session' || loadingMembers.value || members.value.length)) return
+  const ticket = ++memberRevision
+  loadingMembers.value = false
   screenshot.value?.clear()
   source.value = next
   meId.value = otherId.value = pasted.value = ''
@@ -131,19 +140,21 @@ async function switchSource(next: 'none' | 'session' | 'paste') {
   members.value = []
   changePair()
   if (next !== 'session') return
-  const ticket = revision
-  pending.value = true
+  loadingMembers.value = true
   try {
     const all = await services.data.getMembers(props.sessionId)
-    if (ticket !== revision) return
+    if (ticket !== memberRevision) return
     members.value = all.flatMap((member) => {
       const id = String(member.platformId ?? '').trim()
       const label = member.groupNickname?.trim() || member.accountName?.trim() || id
       return id ? [{ id, label }] : []
     })
+    if (!members.value.length) error.value = '未找到可选择的成员，请检查会话或重新读取。'
   } catch {
-    if (ticket === revision) error.value = '无法读取本机会话成员。'
-  } finally { if (ticket === revision) pending.value = false }
+    if (ticket === memberRevision) error.value = '无法读取本机会话成员。'
+  } finally {
+    if (ticket === memberRevision) loadingMembers.value = false
+  }
 }
 async function readPair(): Promise<ReadyPreview> {
   if (source.value === 'paste') {
@@ -242,7 +253,9 @@ async function analyze() {
 <template>
   <div class="space-y-2 px-3 py-2 text-sm">
     <div class="flex flex-wrap gap-3 text-primary-600">
-      <button type="button" @click="switchSource('session')">选择会话记录</button>
+      <button type="button" :disabled="loadingMembers" @click="switchSource('session')">
+        {{ loadingMembers ? '正在读取成员…' : source === 'session' && !members.length ? '重新读取成员' : '选择会话记录' }}
+      </button>
       <button type="button" @click="switchSource('paste')">粘贴双方对话 / 截图</button>
       <button v-if="source !== 'none'" type="button" @click="switchSource('none')">清除背景</button>
     </div>
@@ -262,7 +275,7 @@ async function analyze() {
       <p v-if="historyKeyword.trim()" class="text-xs text-gray-500 dark:text-gray-400">
         预览会同时列出最近发言和最多 10 条相关原文。关键词仅用于检索，不单独发给模型。
       </p>
-      <HistoryScopePicker v-model:me-id="meId" v-model:other-id="otherId" :members="members" :busy="pending" :selected-count="ids.length" @preview="previewLocal" />
+      <HistoryScopePicker v-model:me-id="meId" v-model:other-id="otherId" :members="members" :busy="pending || loadingMembers" :selected-count="ids.length" @preview="previewLocal" />
     </template>
     <template v-if="source === 'paste'">
       <LocalScreenshot ref="screenshot" @invalidate="clearPreview" @append="appendTranscript" />
