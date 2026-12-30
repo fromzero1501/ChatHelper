@@ -208,6 +208,27 @@ test('作用域变化清空全部状态，并丢弃旧作用域迟到的成功�
   assert.equal(third.state.loading, false)
 })
 
+test('生成失败时只显示对应的恢复操作，没有详情时才提示稍后重试', async () => {
+  for (const detail of [
+    '尚未配置可用的默认模型，请先在设置中完成模型配置后重试。',
+    '历史记录已变化，请重新预览。',
+    '生成未完成，请检查模型连接后重试。',
+    '  ',
+  ]) {
+    const controller = createController({
+      generate: async () => {
+        throw new Error(detail)
+      },
+    })
+    controller.state.incoming = '明天方便吗？'
+    await controller.generate()
+    assert.equal(controller.state.error, detail.trim() || '生成建议失败，请稍后重试')
+    assert.equal(controller.state.loading, false)
+    assert.equal(controller.state.suggestion, '')
+    controller.dispose()
+  }
+})
+
 test('生成失败与空返回都给出中文错误并复位 loading', async () => {
   const failing = createController({
     generate: async () => {
@@ -216,7 +237,7 @@ test('生成失败与空返回都给出中文错误并复位 loading', async () 
   })
   failing.state.incoming = '在吗'
   await failing.generate()
-  assert.equal(failing.state.error, '生成建议失败，请稍后重试：network down')
+  assert.equal(failing.state.error, 'network down')
   assert.equal(failing.state.suggestion, '')
   assert.equal(failing.state.loading, false)
 

@@ -97,7 +97,7 @@ export function createCommunicationPanelController(options: CommunicationPanelOp
       state.suggestion = text
     } catch (error) {
       if (id !== requestId) return
-      state.error = errorText(error, '生成建议失败，请稍后重试')
+      state.error = (error instanceof Error && error.message.trim()) || '生成建议失败，请稍后重试'
     } finally {
       if (id === requestId) state.loading = false
     }
