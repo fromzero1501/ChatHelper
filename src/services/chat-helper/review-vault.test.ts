@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { Observation } from './profile'
 import type { ReviewDecision } from './profile-review'
-import { createReviewVault, type ReviewVaultStorage, type ReviewVaultTarget } from './review-vault.ts'
+import { createReviewVault, revokeStoredReview, type ReviewVaultStorage, type ReviewVaultTarget } from './review-vault.ts'
 
 function memoryStorage() {
   const data = new Map<string, string>()
@@ -56,6 +56,60 @@ function decisionFor(
 }
 
 const target: ReviewVaultTarget = { sessionId: 'chat-a', meId: 1, otherId: 2 }
+
+test('undo reveals only the matching older review and never removes a newer correction', async () => {
+  const { storage, data } = memoryStorage()
+  const vault = createReviewVault(storage)
+  const observation = observationFor(target)
+  const originals = new Map(observation.citations.map((c) => [c.messageId, c.quote] as const))
+  const current = { ...target, originals }
+  const older = decisionFor(target, 'correct', '仅供核对')
+  await vault.save(target, older)
+  await vault.save(current, decisionFor(target, 'reject'))
+  const undo = (kind: 'current' | 'legacy') => revokeStoredReview(vault, current, observation, kind)
+  assert.deepEqual(await undo('current'), { legacyDecision: { action: 'correct', correction: '仅供核对' } })
+  assert.equal(await vault.load(current, observation), null)
+  await vault.save(current, decisionFor(target, 'correct', '保留当前更正'))
+  const remove = storage.removeItem
+  storage.removeItem = () => { throw new Error('Storage unavailable') }
+  await assert.rejects(undo('legacy'))
+  assert.equal(data.size, 2)
+  storage.removeItem = remove
+  assert.deepEqual(await undo('legacy'), { legacyDecision: null })
+  assert.equal(await vault.load(target, observation), null)
+  assert.deepEqual(await vault.load(current, observation), { action: 'correct', correction: '保留当前更正' })
+  assert.deepEqual(await undo('current'), { legacyDecision: null })
+  assert.equal(data.size, 0)
+})
+
+test('undo distinguishes failed deletion from a failed follow-up lookup and respects withdrawal', async () => {
+  const { storage } = memoryStorage()
+  const vault = createReviewVault(storage)
+  const observation = observationFor(target)
+  const originals = new Map(observation.citations.map((c) => [c.messageId, c.quote] as const))
+  const current = { ...target, originals }
+  await vault.save(current, decisionFor(target, 'reject'))
+  const get = storage.getItem
+  let reads = 0
+  storage.getItem = () => {
+    reads++
+    throw new Error('Read unavailable')
+  }
+  assert.deepEqual(await revokeStoredReview(vault, current, observation, 'current'), {
+    legacyDecision: null,
+    lookupFailed: true,
+  })
+  storage.getItem = get
+  assert.equal(await vault.load(current, observation), null)
+  await vault.save(current, decisionFor(target, 'reject'))
+  reads = 0
+  storage.getItem = (key) => {
+    reads++
+    return get(key)
+  }
+  await revokeStoredReview(vault, current, observation, 'current', () => false)
+  assert.equal(reads, 0)
+})
 
 test('same excerpts in edited messages never inherit decisions for different originals', async () => {
   const { storage, data } = memoryStorage()

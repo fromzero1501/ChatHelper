@@ -23,6 +23,29 @@ export interface ReviewVault {
   delete(target: ReviewVaultTarget, observation: Observation): Promise<void>
 }
 
+/** A failed deletion rejects. A failed lookup after deletion must not imply the decision still exists. */
+export async function revokeStoredReview(
+  vault: ReviewVault,
+  target: ReviewVaultTarget & { originals: ReadonlyMap<number, string> },
+  observation: Observation,
+  kind: 'current' | 'legacy',
+  stillCurrent: () => boolean = () => true
+): Promise<{ legacyDecision: StoredReviewDecision | null; lookupFailed?: boolean }> {
+  const { sessionId, meId, otherId } = target
+  const legacy = { sessionId, meId, otherId }
+  if (kind === 'legacy') {
+    await vault.delete(legacy, observation)
+    return { legacyDecision: null }
+  }
+  await vault.delete(target, observation)
+  if (!stillCurrent()) return { legacyDecision: null }
+  try {
+    return { legacyDecision: await vault.load(legacy, observation) }
+  } catch {
+    return { legacyDecision: null, lookupFailed: true }
+  }
+}
+
 const KEY_PREFIX = 'chat-helper.review-vault.v1.'
 const KEY_DOMAIN = 'chat-helper.review-vault.v1'
 

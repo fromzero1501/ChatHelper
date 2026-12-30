@@ -22,7 +22,7 @@ import {
 import { selectHistory } from '../../services/chat-helper/history'
 import HistoryScopePicker from './HistoryScopePicker.vue'
 import { bindObservations, profileScope } from '../../services/chat-helper/profile-session'
-import { createReviewVault, type StoredReviewDecision } from '../../services/chat-helper/review-vault'
+import { createReviewVault, revokeStoredReview, type StoredReviewDecision } from '../../services/chat-helper/review-vault'
 import type { Observation } from '../../services/chat-helper/profile'
 import HistoryPreview from './HistoryPreview.vue'
 import LocalScreenshot from './LocalScreenshot.vue'
@@ -78,8 +78,7 @@ async function revokeLegacyReview(row: ReviewRow) {
   try {
     const vault = localVault()
     if (!vault) throw new Error('Review storage unavailable')
-    // Only remove the excerpt-only entry shown to the user, never a full-text decision.
-    await vault.delete(target, row.observation)
+    await revokeStoredReview(vault, reviewTarget(target), row.observation, 'legacy')
     if (ticket === revision) row.legacyDecision = null
   } catch {
     if (ticket === revision) error.value = '未能撤销旧决定，请检查本机存储后重试。'
@@ -108,17 +107,11 @@ async function review(row: ReviewRow, decision: StoredReviewDecision | null) {
       if (!checked.length) throw new Error('Invalid evidence')
       await vault?.save(reviewTarget(target), { ...profileScope(target), observation: row.observation, ...decision })
     } else {
-      await vault?.delete(reviewTarget(target), row.observation)
-      if (ticket !== revision) return
       if (vault) {
-        // The current decision was removed even if reading the older entry fails.
-        row.legacyDecision = null
-        try {
-          const legacy = await vault.load(target, row.observation)
-          if (ticket === revision) row.legacyDecision = legacy
-        } catch {
-          if (ticket === revision) error.value = '已撤销当前决定，但未能读取旧决定。请检查本机存储后重试。'
-        }
+        const result = await revokeStoredReview(vault, reviewTarget(target), row.observation, 'current', () => ticket === revision)
+        if (ticket !== revision) return
+        row.legacyDecision = result.legacyDecision
+        if (result.lookupFailed) error.value = '已撤销当前决定，但未能读取旧决定。请检查本机存储后重试。'
       }
     }
     if (ticket !== revision) return
