@@ -38,7 +38,9 @@ const paymentAction = '(?:付(?!诸行动|出(?:了|过)?(?:更多|很多|不少
 const shippingAction = '(?:发货|代发货|代发|寄出|寄走|发出|补发|重发|发走|发出去|发给你|发给您)'
 const moneyAmount = '(?:[你您]?(?:[¥￥]?\\d+(?:\\.\\d+)?|[零〇一二三四五六七八九十百千万两]+)(?:元|块|圆))'
 const compensationAction = `(?:赔偿|赔付|补偿|赔你|赔给您|赔给你|赔钱|赔给|赔${moneyAmount})`
-const refundAction = `(?:退款|退钱|退还|退回|退差价|退给你|退给您|把钱退给[你您]|(?<=给[你您])退(?=[了啦呀啊]?(?:$|[，。！？、；,.!;?]))|返现|返还|退${moneyAmount})`
+const refundItem = '(?:差价|运费(?!险)|押金|定金)'
+const itemRefund = `(?:退了?${refundItem}|把${refundItem}退给[你您])`
+const refundAction = `(?:退款|退钱|退还|退回|${itemRefund}|退给你|退给您|把钱退给[你您]|(?<=给[你您])退(?=[了啦呀啊]?(?:$|[，。！？、；,.!;?]))|返现|返还|退${moneyAmount})`
 
 const patterns: Record<CommitmentKind, RegExp[]> = {
   payment: [
@@ -85,6 +87,8 @@ const patterns: Record<CommitmentKind, RegExp[]> = {
     /退款(?:已经?|已)(?:处理|完成|到账|发出|退回|打回|原路)/u,
     /(?:钱|款)(?:已经?|已)(?:退|返还)/u,
     /(?:已经?|已)(?:原路)?退回(?:到)?(?:你|您)/u,
+    new RegExp(`已经?${itemRefund}`, 'u'),
+    new RegExp(`${refundItem}已经?(?:原路)?退(?:回|还|给[你您]|了|$)`, 'u'),
     /安排(?:退款|退钱)/u,
   ],
 }

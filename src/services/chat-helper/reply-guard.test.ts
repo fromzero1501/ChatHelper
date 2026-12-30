@@ -23,6 +23,13 @@ const positives: Array<[string, CommitmentKind[]]> = [
   ['退款已到账。', ['refund']],
   ['我们同意全额退款。', ['refund']],
   ['款已退回。', ['refund']],
+  ['我给您退运费。', ['refund']],
+  ['我给你退押金。', ['refund']],
+  ['我把定金退给你。', ['refund']],
+  ['我们已经给您退了差价。', ['refund']],
+  ['已退运费。', ['refund']],
+  ['这笔差价已经原路退回。', ['refund']],
+  ['差价已退。', ['refund']],
 ]
 
 const preserved: string[] = [
@@ -41,6 +48,14 @@ const preserved: string[] = [
   '退款了吗？',
   '要不要我帮你付款？',
   '能否退款？',
+  '我给您退运费可以吗？',
+  '我先核实能否给您退押金。',
+  '我不会把定金退给你。',
+  '差价还没退回。',
+  '也许明天给您退运费。',
+  '我给您退运费险的说明。',
+  '我先核实退押金的条件。',
+  '退押金要什么手续？',
 ]
 
 test('flags assertive payment, shipping, compensation, and refund promises', () => {
