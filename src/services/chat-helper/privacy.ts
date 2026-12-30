@@ -9,7 +9,7 @@ function fold(text: string): string {
 function normalizePrices(text: string): string {
   return text
     .normalize('NFKC')
-    .replace(/[\u200b-\u200d\u2060]/gu, '')
+    .replace(/\p{Cf}/gu, '')
     .replace(/(?<![\d.])\d{1,3}(?:[, \t]+\d{3}(?!\d))+/gu, (price) => price.replace(/[, \t]/gu, ''))
 }
 

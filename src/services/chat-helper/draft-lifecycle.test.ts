@@ -53,7 +53,7 @@ test('私密报价去掉小数末尾的零并分组后仍须在本地拦截', as
     goal: '了解对方的报价',
     limits: '我的底价是4387.00元',
   } as const
-  for (const amount of ['4  387', '4, 387', '43\u200b87', '4\u2060387']) {
+  for (const amount of ['4  387', '4, 387', '43\u200b87', '4\u2060387', '43\u200e87']) {
     const text = `报价${amount}元可以吗？`
     let calls = 0
     const session = createReplySession(async () => {
