@@ -21,6 +21,7 @@ const services = { data: useDataService(), messages: useMessageService() }
 const members = shallowRef<{ id: string; label: string }[]>([])
 const source = ref<'none' | 'session' | 'paste'>('none')
 const pasted = ref('')
+const historyKeyword = ref('')
 const meId = ref('')
 const otherId = ref('')
 const pending = ref(false)
@@ -112,6 +113,7 @@ function changePair() {
 }
 watch([meId, otherId], changePair, { flush: 'sync' })
 watch(pasted, clearPreview, { flush: 'sync' })
+watch(historyKeyword, clearPreview, { flush: 'sync' })
 watch(() => props.limits, invalidate, { flush: 'sync' })
 watch([ids, useStyle], invalidate, { flush: 'sync' })
 onBeforeUnmount(() => { revision++; analysis?.abort() })
@@ -125,6 +127,7 @@ async function switchSource(next: 'none' | 'session' | 'paste') {
   screenshot.value?.clear()
   source.value = next
   meId.value = otherId.value = pasted.value = ''
+  historyKeyword.value = ''
   members.value = []
   changePair()
   if (next !== 'session') return
@@ -149,7 +152,17 @@ async function readPair(): Promise<ReadyPreview> {
       selection: selectHistory({ ...input, recentLimit: 100 }) }
   }
   if (source.value !== 'session' || !meId.value || !otherId.value) throw new Error()
-  const result = await loadSessionHistoryPreview({ sessionId: props.sessionId, meId: meId.value, otherId: otherId.value }, services)
+  const keyword = historyKeyword.value.trim()
+  const result = await loadSessionHistoryPreview(
+    {
+      sessionId: props.sessionId,
+      meId: meId.value,
+      otherId: otherId.value,
+      keywords: keyword ? [keyword] : [],
+      relatedLimit: keyword ? 10 : 0,
+    },
+    services,
+  )
   if (result.status !== 'ready' || result.meId !== meId.value || result.otherId !== otherId.value) throw new Error()
   return result
 }
@@ -233,7 +246,24 @@ async function analyze() {
       <button type="button" @click="switchSource('paste')">粘贴双方对话 / 截图</button>
       <button v-if="source !== 'none'" type="button" @click="switchSource('none')">清除背景</button>
     </div>
-    <HistoryScopePicker v-if="source === 'session'" v-model:me-id="meId" v-model:other-id="otherId" :members="members" :busy="pending" :selected-count="ids.length" @preview="previewLocal" />
+    <template v-if="source === 'session'">
+      <label class="block space-y-1">
+        <span class="text-xs text-gray-600 dark:text-gray-300">查找较早的原话（可选）</span>
+        <input
+          v-model="historyKeyword"
+          type="search"
+          autocomplete="off"
+          maxlength="80"
+          placeholder="输入一个关键词，再点预览"
+          class="w-full rounded-md border bg-transparent px-2 py-1.5"
+          @keydown.enter.prevent.stop="!pending && meId && otherId && meId !== otherId && previewLocal()"
+        />
+      </label>
+      <p v-if="historyKeyword.trim()" class="text-xs text-gray-500 dark:text-gray-400">
+        预览会同时列出最近发言和最多 10 条相关原文。关键词仅用于检索，不单独发给模型。
+      </p>
+      <HistoryScopePicker v-model:me-id="meId" v-model:other-id="otherId" :members="members" :busy="pending" :selected-count="ids.length" @preview="previewLocal" />
+    </template>
     <template v-if="source === 'paste'">
       <LocalScreenshot ref="screenshot" @invalidate="clearPreview" @append="appendTranscript" />
       <textarea @paste="screenshot?.paste($event)" v-model="pasted" class="w-full rounded-lg border p-2 dark:bg-transparent" rows="4" aria-label="双方对话" placeholder="每行以 我： 或 对方： 开头，预览最近 100 条" />
