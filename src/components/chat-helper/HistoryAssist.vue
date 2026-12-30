@@ -68,6 +68,26 @@ function localVault() {
   }
 }
 
+async function revokeLegacyReview(row: ReviewRow) {
+  const target = snapshot.value
+  if (source.value !== 'session' || !target || saving.value || row.decision || !row.legacyDecision) return
+  if (!observations.value.includes(row)) return
+  const ticket = revision
+  saving.value = true
+  error.value = ''
+  try {
+    const vault = localVault()
+    if (!vault) throw new Error('Review storage unavailable')
+    // Only remove the excerpt-only entry shown to the user, never a full-text decision.
+    await vault.delete(target, row.observation)
+    if (ticket === revision) row.legacyDecision = null
+  } catch {
+    if (ticket === revision) error.value = '未能撤销旧决定，请检查本机存储后重试。'
+  } finally {
+    if (ticket === revision) saving.value = false
+  }
+}
+
 async function review(row: ReviewRow, decision: StoredReviewDecision | null) {
   const target = snapshot.value
   if (!target || saving.value || !observations.value.includes(row)) return
@@ -579,6 +599,9 @@ async function analyze() {
           <p>旧记录只匹配到摘录，无法确认完整原文是否相同。请核对原话后再决定。</p>
           <p v-if="row.legacyDecision.action === 'correct'" class="whitespace-pre-wrap break-words">旧更正：{{ row.legacyDecision.correction }}</p>
           <p v-else>旧决定：否定推测</p>
+          <button type="button" :disabled="saving" class="mt-2 text-primary-600 dark:text-primary-400" @click="revokeLegacyReview(row)">
+            撤销旧决定
+          </button>
         </details>
         <details>
           <summary class="cursor-pointer text-xs">核对原话（{{ row.observation.citations.length }} 条）</summary>
