@@ -69,6 +69,12 @@ test('reports a missing default model as an actionable error without echoing the
 
 test('does not expose provider error text or a partial draft', async () => {
   const cases: unknown[][] = [
+    [{ content: '尚未结束', isFinished: false, finishReason: 'stop' }],
+    [{ content: '标记格式错误', isFinished: 'false', finishReason: 'stop' }],
+    [
+      { content: '缺少结束原因', isFinished: true },
+      { content: '', isFinished: true, finishReason: 'stop' },
+    ],
     [
       { content: '最高5400元', isFinished: false },
       { content: '', isFinished: true, finishReason: 'error', error: 'provider echoed 最高5400元' },

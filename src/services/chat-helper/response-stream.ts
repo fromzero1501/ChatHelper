@@ -2,6 +2,7 @@
 
 export interface ReplyChunk {
   content?: string
+  isFinished?: boolean
   finishReason?: 'stop' | 'length' | 'error'
   error?: string
   thinking?: string
@@ -19,6 +20,8 @@ export function collectReply(signal: AbortSignal) {
   function accept(chunk: ReplyChunk) {
     if (signal.aborted || state !== 'pending' || !chunk || typeof chunk !== 'object') fail()
     if (chunk.error || (chunk.finishReason !== undefined && chunk.finishReason !== 'stop')) fail()
+    // Older responses may omit the flag. When present it must agree with the terminal reason.
+    if (chunk.isFinished !== undefined && chunk.isFinished !== (chunk.finishReason === 'stop')) fail()
     if (chunk.content !== undefined && typeof chunk.content !== 'string') fail()
     text += chunk.content ?? ''
     if (text.length > 8192) fail()
