@@ -625,17 +625,17 @@ async function analyze() {
           </div>
         </details>
         <div v-if="row.editing" class="space-y-2">
-          <textarea v-model="row.draft" aria-label="手写更正" maxlength="500" rows="2" class="w-full rounded border p-2 dark:bg-transparent" />
+          <textarea v-model="row.draft" :aria-label="reviewText('writeCorrection')" maxlength="500" rows="2" class="w-full rounded border p-2 dark:bg-transparent" />
           <div class="flex gap-4 text-xs">
             <button type="button" :disabled="saving || !row.draft.trim()" @click="review(row, { action: 'correct', correction: row.draft.trim() })">
-              {{ source === 'session' ? '确认保存到本机' : '仅本次更正' }}
+              {{ source === 'session' ? reviewText('saveLocally') : reviewText('applyOnce') }}
             </button>
-            <button type="button" :disabled="saving" @click="row.editing = false; row.draft = ''">取消</button>
+            <button type="button" :disabled="saving" @click="row.editing = false; row.draft = ''">{{ $t('common.cancel') }}</button>
           </div>
         </div>
         <div v-else class="flex gap-4 text-xs text-primary-600">
-          <button v-if="!row.decision" type="button" :disabled="saving" @click="review(row, { action: 'reject' })">否定推测</button>
-          <button type="button" :disabled="saving" @click="row.draft = row.decision?.action === 'correct' ? row.decision.correction : ''; row.editing = true">手写更正</button>
+          <button v-if="!row.decision" type="button" :disabled="saving" @click="review(row, { action: 'reject' })">{{ reviewText('rejectInference') }}</button>
+          <button type="button" :disabled="saving" @click="row.draft = row.decision?.action === 'correct' ? row.decision.correction : ''; row.editing = true">{{ reviewText('writeCorrection') }}</button>
           <button v-if="row.decision" type="button" :disabled="saving" @click="review(row, null)">{{ reviewText('undo') }}</button>
         </div>
       </article>

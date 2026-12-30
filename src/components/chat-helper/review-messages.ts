@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 export const reviewMessages = {
   'zh-CN': {
+    writeCorrection: '手写更正',
+    rejectInference: '否定推测',
+    saveLocally: '确认保存到本机',
+    applyOnce: '仅本次更正',
     discardOnClose: '收起助手会清空粘贴的对话、截图校对和未保存的更正。放弃这些内容并收起吗？',
     detachedHelp: '更正已与原话解除关联，不会发送给模型。请复制需要保留的文字，再丢弃临时文字以继续编辑或重新预览。清除背景也会删除这些文字。',
     discardSource: '切换来源会清空已粘贴的对话、截图校对和未保存的手写更正。放弃这些内容并切换吗？',
@@ -18,6 +22,10 @@ export const reviewMessages = {
     mine: '我的更正：',
   },
   'zh-TW': {
+    writeCorrection: '手寫更正',
+    rejectInference: '否定推測',
+    saveLocally: '確認儲存到本機',
+    applyOnce: '僅本次更正',
     discardOnClose: '收起助手會清除貼上的對話、截圖校對和未儲存的更正。要放棄這些內容並收起嗎？',
     detachedHelp: '更正已與原話解除關聯，不會傳送給模型。請複製要保留的文字，再捨棄暫存文字以繼續編輯或重新預覽。清除背景也會刪除這些文字。',
     discardSource: '切換來源會清除已貼上的對話、截圖校對和未儲存的手寫更正。要放棄這些內容並切換嗎？',
@@ -35,6 +43,10 @@ export const reviewMessages = {
     mine: '我的更正：',
   },
   'en-US': {
+    writeCorrection: 'Write a correction',
+    rejectInference: 'Reject inference',
+    saveLocally: 'Save on this device',
+    applyOnce: 'Apply this time only',
     discardOnClose: 'Closing the assistant clears pasted messages, screenshot edits and unsaved corrections. Discard them and close?',
     detachedHelp: 'These corrections are no longer linked to messages or sent to the model. Copy what you need, then discard the temporary text to edit or preview again. Clearing the context also removes this text.',
     discardSource: 'Switching sources clears pasted messages, screenshot edits and unsaved corrections. Discard them and switch?',
@@ -52,6 +64,10 @@ export const reviewMessages = {
     mine: 'My correction: ',
   },
   'ja-JP': {
+    writeCorrection: '訂正を入力',
+    rejectInference: '推測を否定',
+    saveLocally: 'この端末に保存',
+    applyOnce: '今回のみ訂正',
     discardOnClose: 'アシスタントを閉じると、貼り付けた会話、スクリーンショットの校正内容、未保存の訂正が消えます。破棄して閉じますか？',
     detachedHelp: '訂正内容は元の発言から切り離され、モデルには送信されません。必要な部分をコピーし、一時テキストを破棄すると編集や再プレビューができます。背景を消去するとこのテキストも消えます。',
     discardSource: '切り替えると、貼り付けた会話、スクリーンショットの校正内容、未保存の訂正が消えます。破棄して切り替えますか？',
