@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { draftWithHistory, sharingSummary, observeSelected } from './context-draft.ts'
+import { draftWithHistory, sharingSummary, observeSelected, hasIndependentSources } from './context-draft.ts'
 import { makeLocalPreview } from './preview.ts'
 
 const ids = { sessionId: 'hidden-session', otherId: 'hidden-peer', meId: 'hidden-owner' }
@@ -64,6 +64,45 @@ test('引用整行可用于已授权回复，但不会被当成对方本人的�
   let calls = 0
   await assert.rejects(observeSelected(pair, async () => { calls++; return '' }, signal), /两条/)
   assert.equal(calls, 0)
+})
+
+test('repeated counterpart text alone stays local without changing approved reply history', async () => {
+  const messages = ['先发清单', '  先发清单  ', '请补充清单里的数量'].map((content, i) => ({
+    sessionId: ids.sessionId,
+    messageId: i + 11,
+    senderId: ids.otherId,
+    speaker: '对方',
+    timestamp: i + 1,
+    content,
+  }))
+  const input = { ...ids, messages }
+  const rows = makeLocalPreview(input).messages
+  const approved = rows.slice(0, 2)
+  const repeated = { input, consent: { ...ids, approved }, useStyle: false }
+  let calls = 0
+  assert.equal(hasIndependentSources(approved), false)
+  await assert.rejects(
+    observeSelected(repeated, async () => {
+      calls++
+      return ''
+    }, signal),
+    /两条内容不同/
+  )
+  assert.equal(calls, 0)
+  assert.equal(JSON.parse(draftWithHistory(brief, signal, repeated).user).history.length, 2)
+  assert.equal(hasIndependentSources(rows), true)
+  const selected = { ...repeated, consent: { ...ids, approved: rows } }
+  const result = await observeSelected(selected, async ({ user }) => {
+    const sent = JSON.parse(user).messages
+    assert.equal(sent.length, 3)
+    return JSON.stringify({
+      observations: [{
+        summary: '希望收到清单',
+        citations: [{ messageId: 2, quote: '清单' }, { messageId: 3, quote: '清单' }],
+      }],
+    })
+  }, signal)
+  assert.deepEqual(result[0].citations.map((entry) => entry.messageId), [12, 13])
 })
 
 test('does not invoke the provider without sufficient explicitly selected source material', async () => {

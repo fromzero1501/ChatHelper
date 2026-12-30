@@ -19,6 +19,17 @@ const characterLimit = 12000
 
 type SharedRow = { role: 'me' | 'other'; content: string }
 
+export function hasIndependentSources(rows: readonly SharedRow[]): boolean {
+  const originals = new Set<string>()
+  for (const row of rows) {
+    if (!isProfileSource(row)) continue
+    const text = row.content.trim()
+    if (text) originals.add(text)
+    if (originals.size >= 2) return true
+  }
+  return false
+}
+
 export function sharingSummary(rows: readonly SharedRow[]) {
   function measure(selected: readonly SharedRow[]) {
     const count = selected.length
@@ -74,7 +85,7 @@ export async function observeSelected(
   const rows = makeLocalPreview(context.input).messages.filter(
     (row) => approvedIds.has(row.messageId) && isProfileSource(row)
   )
-  if (rows.length < 2) throw new Error('请至少勾选两条不含引用的对方发言。')
+  if (!hasIndependentSources(rows)) throw new Error('请至少勾选两条内容不同、不含引用的对方发言。')
   if (rows.some((row) => overlapsPrivate(row.content, limits))) throw new Error('请取消包含私密限制的记录。')
   if (signal.aborted) throw new Error('已取消分析。')
   const request = buildObservationRequest(
