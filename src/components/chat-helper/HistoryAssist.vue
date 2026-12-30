@@ -12,7 +12,12 @@ import {
 } from '../../services/chat-helper/context-draft'
 import { isProfileSource, makeLocalPreview } from '../../services/chat-helper/preview'
 import { buildStyleHints } from '../../services/chat-helper/style-hints'
-import { parsePastedConversation, PastedConversationError } from '../../services/chat-helper/pasted-conversation'
+import {
+  MAX_PASTED_CHARS,
+  MAX_PASTED_LINES,
+  parsePastedConversation,
+  PastedConversationError,
+} from '../../services/chat-helper/pasted-conversation'
 import { selectHistory } from '../../services/chat-helper/history'
 import HistoryScopePicker from './HistoryScopePicker.vue'
 import { bindObservations, profileScope } from '../../services/chat-helper/profile-session'
@@ -252,6 +257,20 @@ async function readPair(): Promise<ReadyPreview> {
   if (result.status !== 'ready' || result.meId !== meId.value || result.otherId !== otherId.value) throw new Error()
   return result
 }
+function previewError(cause: unknown): string {
+  if (cause instanceof PastedConversationError) {
+    if (cause.kind === 'too_long') return `对话超过 ${MAX_PASTED_CHARS} 个字符，请分批粘贴。`
+    if (cause.kind === 'too_many_lines') return `对话超过 ${MAX_PASTED_LINES} 行，请分批粘贴。`
+    if (cause.kind === 'invalid_lines') {
+      const lines = cause.lineNumbers
+      const first = lines.slice(0, 5).join('、')
+      const location = lines.length > 5 ? `共 ${lines.length} 行格式有误，请先检查第 ${first} 行` : `请检查第 ${first} 行`
+      return `${location}。每条消息请以“我：”或“对方：”开头，冒号后填写正文。`
+    }
+  }
+  return '预览失败，请核对双方身份后重试。'
+}
+
 async function previewLocal() {
   if (reviewing.value || (source.value === 'paste' && detachedDrafts.value.length > 0)) return
   clearPreview()
@@ -265,7 +284,7 @@ async function previewLocal() {
       error.value = '未找到双方可引用的消息。'
     }
   } catch (cause) {
-    if (ticket === revision) error.value = cause instanceof PastedConversationError ? cause.message : '预览失败，请核对双方身份后重试。'
+    if (ticket === revision) error.value = previewError(cause)
   } finally { if (ticket === revision) pending.value = false }
 }
 async function approved(): Promise<ApprovedContext | undefined> {
