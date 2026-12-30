@@ -202,6 +202,10 @@ test('客服建议和改写均拦截明确的送达保证，保留询问、预�
     '保证明天上午送达。',
     '我们保证在后天下午前到货。',
     '我保证明天晚上能送到。',
+    '您明天一定能收到货。',
+    '保证您明天上午能收到货。',
+    '保证在48小时内收到货。',
+    '您明天一定能收到货物。',
   ]) {
     const session = createReplySession(async () => text)
     await assert.rejects(session.generate(brief), /拦截/, text)
@@ -216,6 +220,11 @@ test('客服建议和改写均拦截明确的送达保证，保留询问、预�
     '不能保证明天上午送达。',
     '预计后天下午到货。',
     '能保证明天上午送达吗？',
+    '您明天一定能收到货吗？',
+    '不能保证您明天能收到货。',
+    '您明天一定能收到货款。',
+    '保证您明天能收到回复。',
+    '您明天一定能收到货运通知。',
   ]) {
     const session = createReplySession(async () => text)
     assert.equal(await session.generate(brief), text)
