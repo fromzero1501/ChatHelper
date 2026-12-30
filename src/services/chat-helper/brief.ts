@@ -27,7 +27,7 @@ const specialties: Record<Expert, string> = {
 function classifyIntent(raw: string): Expert | undefined {
   const text = raw.normalize('NFKC').replace(/\s+/g, '')
   const action = text.replace(
-    /(?:不用|不要|不想|不必|先别|别再|无需|不是要|不需要)(?:再|继续|帮我)?(?:谈价|砍价|还价|讲价|议价|退款|退货|换货|投诉|道歉|安慰|谈薪|压价)/g,
+    /(?:不用|不要|不想|不必|先别|别再|无需|不是要|不需要)(?:再|继续|帮我)?(?:谈价|砍价|还价|讲价|议价|售后|退款|退货|换货|投诉|道歉|安慰|谈薪|压价)/g,
     ''
   )
   if (/售后|退款|退货|退换|换货|退差价|退钱|退回运费|投诉|物流|补发|催发货|客诉|赔付|赔偿|漏发|发错|没收到|破损|质量问题|签收|催单|快递到哪|什么时候发货/.test(action)) {
