@@ -293,7 +293,6 @@ defineExpose({ invalidateDraft: controller.invalidateDraft })
         rows="5"
         aria-label="可复制的回复建议"
         class="w-full resize-y rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm outline-none dark:border-white/10 dark:bg-white/5"
-        placeholder="生成后会显示在这里，可先修改再复制"
       ></textarea>
       <div class="flex flex-wrap items-center gap-2">
         <div v-if="state.suggestion" class="flex flex-wrap items-center gap-2 text-xs" role="group" aria-label="换一种说法">
