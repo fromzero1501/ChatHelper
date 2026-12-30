@@ -6,7 +6,7 @@ function fold(text: string): string {
 }
 
 function amounts(text: string): string[] {
-  const digits = text.normalize('NFKC').replace(/(?<=\d)[,，\s](?=\d)/gu, '')
+  const digits = text.normalize('NFKC').replace(/(?<=\d)[,，\s\u200b-\u200d\u2060]+(?=\d)/gu, '')
   return digits.match(/\d+(?:\.\d+)?/gu) ?? []
 }
 

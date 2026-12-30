@@ -5,6 +5,30 @@ import { createReplySession, DraftConfigurationError } from './reply.ts'
 
 const input = { incoming: '对方说我已经同意了', mode: 'auto', goal: '' } as const
 
+test('私密报价去掉小数末尾的零并分组后仍须在本地拦截', async () => {
+  const brief = {
+    mode: 'negotiation',
+    incoming: '方便再聊一下吗？',
+    goal: '了解对方的报价',
+    limits: '我的底价是4387.00元',
+  } as const
+  for (const amount of ['4  387', '4, 387', '43\u200b87', '4\u2060387']) {
+    const text = `报价${amount}元可以吗？`
+    let calls = 0
+    const session = createReplySession(async () => {
+      calls++
+      return text
+    })
+    await assert.rejects(session.generate({ ...brief, incoming: text }), /私密限制/)
+    assert.equal(calls, 0)
+    await assert.rejects(session.generate({ ...brief, variant: 'clear' }), /私密限制/)
+    assert.equal(calls, 1)
+  }
+  const different = '报价4  388元可以吗？'
+  const session = createReplySession(async () => different)
+  assert.equal(await session.generate(brief), different)
+})
+
 test('only local setup errors retain actionable text', async () => {
   const noModel = createReplySession(async () => {
     throw new DraftConfigurationError()
