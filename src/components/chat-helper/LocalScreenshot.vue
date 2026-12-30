@@ -23,17 +23,21 @@ const bulkText = ref('')
 const hasInput = computed(() => bulkText.value.length > 0 || lines.value.some((line) => line.side || line.text.length))
 const lines = ref<ScreenshotLine[]>([])
 const replacement = ref<File>()
-const local = createLocalScreenshot(URL, async (url) => {
+const makePreview = () => createLocalScreenshot(URL, async (url) => {
   const image = new Image()
   image.src = url
   await image.decode()
   return { width: image.naturalWidth, height: image.naturalHeight }
 })
+let local = makePreview()
+let pendingImage: ReturnType<typeof makePreview> | undefined
 let version = 0
 const ready = computed(() => !bulkText.value.length && lines.value.length > 0 && lines.value.every((row) => row.side && row.text.trim()))
 
 function clear() {
   version++
+  pendingImage?.clear()
+  pendingImage = undefined
   replacement.value = undefined
   bulkText.value = ''
   local.clear()
@@ -45,7 +49,7 @@ onBeforeUnmount(clear)
 
 async function recognize() {
   const image = screenshotImage.value
-  if (!detector || !image || !preview.value || recognizing.value || hasInput.value) return
+  if (loading.value || !detector || !image || !preview.value || recognizing.value || hasInput.value) return
   const ticket = version
   recognizing.value = true
   message.value = ''
@@ -120,19 +124,42 @@ async function confirmReplacement() {
 }
 
 async function replaceImage(file: File) {
-  clear()
-  emit('invalidate')
-  const ticket = version
+  const ticket = ++version
+  pendingImage?.clear()
+  const candidate = makePreview()
+  pendingImage = candidate
+  replacement.value = undefined
+  recognizing.value = false
   loading.value = true
+  message.value = ''
+  const edits = JSON.stringify([lines.value, bulkText.value])
   try {
-    const url = await local.replace(file)
+    const url = await candidate.replace(file)
     if (ticket !== version || !url) return
+    // Text can change while a large image is decoding. Ask again before discarding it.
+    if (edits !== JSON.stringify([lines.value, bulkText.value])) {
+      replacement.value = file
+      return
+    }
+    local.clear()
+    local = candidate
+    bulkText.value = ''
+    zoom.value = false
+    lines.value = []
     preview.value = url
     addLine()
+    emit('invalidate')
   } catch (error) {
-    if (ticket === version) message.value = error instanceof Error ? error.message : '请选择其他图片。'
+    if (ticket === version) {
+      const reason = error instanceof Error ? error.message : '请选择其他图片。'
+      message.value = preview.value ? `原截图和校对文字已保留。${reason}` : reason
+    }
   } finally {
-    if (ticket === version) loading.value = false
+    if (candidate !== local) candidate.clear()
+    if (ticket === version) {
+      pendingImage = undefined
+      loading.value = false
+    }
   }
 }
 function choose(event: Event) {
