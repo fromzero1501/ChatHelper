@@ -13,6 +13,7 @@ export function hasInlineQuote(content: string): boolean {
 }
 
 export function isProfileSource(row: { role: 'me' | 'other'; content: string }) {
+  if (/^\s*(?:(?:\[(?:(?:合并)?转发|引用|聊天记录)\]|【(?:(?:合并)?转发|引用|聊天记录)】)|＞|>|引用[:：])/m.test(row.content)) return false
   return row.role === 'other' && !hasInlineQuote(row.content)
 }
 
