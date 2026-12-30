@@ -37,6 +37,31 @@ test('profile request sends only counterpart text and maps temporary evidence nu
   assert.deepEqual(result[0].citations.map((x) => x.messageId), [11, 13])
 })
 
+test('转发不能凑足本人风格样本，数值比较仍是双方的原话', () => {
+  for (const [content, original] of [
+    ['[转发] 小林：下午见', false],
+    ['我先核实\n【引用】小林：下午见', false],
+    ['我先核实\n＞ 小林：下午见', false],
+    ['> 100 元', true],
+    ['>100 元\n请确认', true],
+    ['先核实，不要转发', true],
+  ] as const) {
+    const messages = Array.from({ length: 6 }, (_, i) => ({
+      ...input.messages[0],
+      senderId: i === 5 ? ids.otherId : ids.meId,
+      messageId: i + 1,
+      timestamp: i + 1,
+      content: i < 4 ? `普通发言${i}` : content,
+    }))
+    const preview = makeLocalPreview({ ...ids, messages })
+    const summary = sharingSummary(preview.messages)
+    assert.equal(preview.style.status, original ? 'ready' : 'insufficient', content)
+    assert.equal(summary.analysis.count, original ? 1 : 0, content)
+    assert.equal(summary.reply.count, 6)
+    assert.equal(preview.messages.at(-1)?.content, content)
+  }
+})
+
 test('quoted lines never become profile or style samples across line endings', () => {
   for (const separator of ['\n', '\r\n', '\r', '\u2028', '\u2029']) {
     const quoted = `> 第三人: 这段是他人的话${separator}我再看看`

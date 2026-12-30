@@ -2,18 +2,22 @@
 import { selectHistory, type HistorySelectionInput, type SelectedHistoryMessage } from './history'
 import { analyzeUserStyle } from './style'
 
-// The export stores the quoted text and reply together. Never rewrite either part.
+// Mixed messages stay intact for approved replies, but cannot establish authorship.
+const forwardedHeader = /^(?:\[(?:合并转发|转发|引用|聊天记录)\]|【(?:合并转发|转发|引用|聊天记录)】|引用[:：])/u
+
 export function hasInlineQuote(content: string): boolean {
-  // Google Chat also exports quotes with no author as "> text" above the reply.
-  const first = content.trimStart()
-  const end = first.search(/[\r\n\u2028\u2029]/u)
-  if (end < 0 || !first.startsWith('>')) return false
-  const header = first.slice(1, end)
-  return /^\s+\S/.test(header) || /^.+[:：]/.test(header)
+  for (const line of content.split(/[\r\n\u2028\u2029]/u)) {
+    const text = line.trimStart()
+    if (forwardedHeader.test(text)) return true
+    if (!text.startsWith('>') && !text.startsWith('＞')) continue
+    const header = text.slice(1).trim()
+    // A standalone comparison such as ">100 元" is not a quotation.
+    if (header && !/^[=＝]?\s*\d+(?:\.\d+)?\s*(?:元|件|个|%|％)?$/u.test(header)) return true
+  }
+  return false
 }
 
 export function isProfileSource(row: { role: 'me' | 'other'; content: string }) {
-  if (/^\s*(?:(?:\[(?:(?:合并)?转发|引用|聊天记录)\]|【(?:(?:合并)?转发|引用|聊天记录)】)|＞|>|引用[:：])/m.test(row.content)) return false
   return row.role === 'other' && !hasInlineQuote(row.content)
 }
 
