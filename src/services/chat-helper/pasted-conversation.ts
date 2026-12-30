@@ -23,6 +23,27 @@ export class PastedConversationError extends Error {
   }
 }
 
+function checkedLines(text: string): string[] {
+  if (text.length > MAX_PASTED_CHARS) {
+    throw new PastedConversationError('too_long', [], `Pasted conversation exceeds ${MAX_PASTED_CHARS} characters`)
+  }
+
+  const lines = text.split(/\r\n|[\r\n\u2028\u2029]/u)
+  if (lines.length > 1 && lines[lines.length - 1] === '') lines.pop()
+  if (lines.length > MAX_PASTED_LINES) {
+    throw new PastedConversationError('too_many_lines', [], `Pasted conversation exceeds ${MAX_PASTED_LINES} lines`)
+  }
+  return lines
+}
+
+// A transcript may still be under correction. Check capacity without interpreting its speakers.
+export function appendPastedTranscript(current: string, transcript: string): string {
+  const separator = current && !/[\r\n\u2028\u2029]$/u.test(current) ? '\n' : ''
+  const combined = current + separator + transcript
+  checkedLines(combined)
+  return combined
+}
+
 /**
  * Parse manually pasted chat lines into history input.
  * Every non-empty line must start with `我：` or `对方：` and text after the prefix is kept
@@ -35,15 +56,7 @@ export function parsePastedConversation(text: string, sessionId: string): Histor
   if (!normalizedSessionId) {
     throw new PastedConversationError('invalid_session', [], 'sessionId is required')
   }
-  if (text.length > MAX_PASTED_CHARS) {
-    throw new PastedConversationError('too_long', [], `Pasted conversation exceeds ${MAX_PASTED_CHARS} characters`)
-  }
-
-  const lines = text.split(/\r\n|[\r\n\u2028\u2029]/u)
-  if (lines.length > 1 && lines[lines.length - 1] === '') lines.pop()
-  if (lines.length > MAX_PASTED_LINES) {
-    throw new PastedConversationError('too_many_lines', [], `Pasted conversation exceeds ${MAX_PASTED_LINES} lines`)
-  }
+  const lines = checkedLines(text)
 
   const messages: HistoryMessage[] = []
   const invalidLines: number[] = []

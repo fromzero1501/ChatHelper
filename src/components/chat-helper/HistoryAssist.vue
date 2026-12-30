@@ -15,6 +15,7 @@ import { buildStyleHints } from '../../services/chat-helper/style-hints'
 import {
   MAX_PASTED_CHARS,
   MAX_PASTED_LINES,
+  appendPastedTranscript,
   parsePastedConversation,
   PastedConversationError,
 } from '../../services/chat-helper/pasted-conversation'
@@ -203,8 +204,14 @@ onBeforeUnmount(() => {
 })
 
 const screenshot = ref<InstanceType<typeof LocalScreenshot>>()
-function appendTranscript(text: string) {
-  pasted.value += (pasted.value && !pasted.value.endsWith('\n') ? '\n' : '') + text
+function appendTranscript(text: string): string {
+  if (source.value !== 'paste' || transcriptLocked.value) return '请先完成当前对话的校对。'
+  try {
+    pasted.value = appendPastedTranscript(pasted.value, text)
+    return ''
+  } catch (cause) {
+    return previewError(cause)
+  }
 }
 
 async function switchSource(next: 'none' | 'session' | 'paste') {
@@ -425,7 +432,7 @@ async function analyze() {
       <HistoryScopePicker v-model:me-id="meId" v-model:other-id="otherId" :members="members" :busy="pending || loadingMembers || reviewing" :selected-count="ids.length" @preview="previewLocal" />
     </template>
     <template v-if="source === 'paste'">
-      <LocalScreenshot ref="screenshot" :transcript-locked="transcriptLocked" @append="appendTranscript" />
+      <LocalScreenshot ref="screenshot" :transcript-locked="transcriptLocked" :append-transcript="appendTranscript" />
       <p v-if="transcriptLocked" role="status" class="text-xs text-gray-600 dark:text-gray-300">
         <template v-if="reviewing">请先保存或取消手写更正，再修改对话或添加截图文字。</template>
         <template v-else>如需保留更正，请先复制下方的临时文字。主动丢弃后即可修改对话或添加截图文字。</template>

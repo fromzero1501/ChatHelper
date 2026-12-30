@@ -14,8 +14,10 @@ import {
   type ScreenshotLine,
 } from '../../services/chat-helper/screenshot'
 
-const props = defineProps<{ transcriptLocked: boolean }>()
-const emit = defineEmits<{ append: [text: string] }>()
+const props = defineProps<{
+  transcriptLocked: boolean
+  appendTranscript: (text: string) => string
+}>()
 const preview = ref('')
 const message = ref('')
 const loading = ref(false)
@@ -206,7 +208,11 @@ function paste(event: ClipboardEvent) {
 function append() {
   if (!ready.value) return
   try {
-    emit('append', transcribeLines(lines.value))
+    const problem = props.appendTranscript(transcribeLines(lines.value))
+    if (problem) {
+      message.value = problem
+      return
+    }
     clear()
   } catch {
     message.value = '请核对每行的发言人和原文。'

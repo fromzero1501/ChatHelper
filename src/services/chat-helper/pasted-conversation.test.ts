@@ -19,6 +19,22 @@ function captureError(run: () => unknown): PastedConversationError {
   assert.fail('expected PastedConversationError')
 }
 
+test('screenshot additions respect the entire pasted conversation before replacing it', async () => {
+  const { appendPastedTranscript, MAX_PASTED_CHARS, MAX_PASTED_LINES } = await import('./pasted-conversation.ts')
+  const extra = '对方：乙'
+  const full = Array(MAX_PASTED_LINES).fill('我：甲').join('\n')
+  assert.throws(() => appendPastedTranscript(full, extra), { kind: 'too_many_lines' })
+  const prefix = '我：' + '甲'.repeat(MAX_PASTED_CHARS - '我：\n'.length - extra.length)
+  assert.equal(appendPastedTranscript(prefix, extra).length, MAX_PASTED_CHARS)
+  assert.throws(() => appendPastedTranscript(prefix + '甲', extra), { kind: 'too_long' })
+  for (const end of ['\r', '\n', '\r\n', '\u2028', '\u2029']) {
+    const current = Array(MAX_PASTED_LINES - 1).fill('我：甲').join(end) + end
+    assert.equal(appendPastedTranscript(current, extra), current + extra)
+  }
+  assert.equal(appendPastedTranscript('', extra), extra)
+  assert.equal(appendPastedTranscript('尚在校对', extra), `尚在校对\n${extra}`)
+})
+
 test('keeps speakers separate across pasted Unicode line and paragraph breaks', () => {
   const text = '对方：合成甲\u2028我：仅本人字样\u2029\r\n对方：合成乙'
   const input = parsePastedConversation(text, 'fixture')
