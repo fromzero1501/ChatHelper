@@ -141,6 +141,38 @@ test('stops a superseded preview before further reads or returning stale message
   }
 })
 
+test('drops a disputed message before participant and content filtering in either read order', async () => {
+  const members = [member(1, 'owner-p', '我'), member(2, 'other-p', '对方')]
+  const disputed = message(7, 2, 'other-p', '对方', 10, '确认地址')
+  const stable = message(8, 1, 'owner-p', '我', 20, '确认清单')
+  const conflicts = [
+    { ...disputed, senderPlatformId: 'third-p' },
+    { ...disputed, senderPlatformId: '' },
+    { ...disputed, content: '   ' },
+    { ...disputed, content: '确认时间' },
+  ]
+  for (const conflict of conflicts) {
+    for (const [left, right] of [
+      [disputed, conflict],
+      [conflict, disputed],
+    ]) {
+      const { services } = stubServices({
+        session: session(),
+        members,
+        recent: [left, stable],
+        search: [right, { ...stable }, disputed],
+      })
+      const result = await loadSessionHistoryPreview({ sessionId: SESSION_ID, keywords: ['确认'] }, services)
+      assert.equal(result.status, 'ready')
+      if (result.status !== 'ready') return
+      assert.deepEqual(
+        result.selection.messages.map((row) => [row.messageId, row.matches]),
+        [[8, ['recent', 'related']]]
+      )
+    }
+  }
+})
+
 test('only participant text survives recent and search, including conflicting recall records', async () => {
   const members = [member(1, 'owner-p', '阿明'), member(2, 'other-p', '阿明')]
   const mine = message(1, 1, 'owner-p', '阿明', 10, '确认时间')

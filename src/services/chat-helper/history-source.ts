@@ -156,26 +156,20 @@ function sameMessageRow(left: MessageRecord, right: MessageRecord): boolean {
 const TEXT_MESSAGE_TYPE = 0
 
 function mergeRows(...groups: readonly (readonly MessageRecord[])[]): MessageRecord[] {
-  // If the two reads disagree on type, never revive an earlier text snapshot.
-  const excluded = new Set<number>()
+  // Resolve conflicts before filtering: an unusable copy must not make an older one look unique.
+  const byId = new Map<number, MessageRecord | null>()
   for (const group of groups) {
     for (const row of group) {
-      if (row.type !== TEXT_MESSAGE_TYPE) excluded.add(row.id)
+      const previous = byId.get(row.id)
+      if (previous === null) continue
+      if (row.type !== TEXT_MESSAGE_TYPE || (previous && !sameMessageRow(previous, row))) {
+        byId.set(row.id, null)
+      } else if (!previous) {
+        byId.set(row.id, row)
+      }
     }
   }
-
-  const result: MessageRecord[] = []
-  const firstById = new Map<number, MessageRecord>()
-  for (const group of groups) {
-    for (const row of group) {
-      if (excluded.has(row.id)) continue
-      const first = firstById.get(row.id)
-      if (first && sameMessageRow(first, row)) continue
-      if (!first) firstById.set(row.id, row)
-      result.push(row)
-    }
-  }
-  return result
+  return [...byId.values()].filter((row): row is MessageRecord => row !== null)
 }
 
 function toHistoryMessages(sessionId: string, rows: readonly MessageRecord[]): HistoryMessage[] {
