@@ -120,9 +120,13 @@ export function overlapsPrivate(text: string, limits: string): boolean {
   if (!output) return false
   const lines = privateLines(limits)
   for (const part of lines.flatMap((line) => normalizePrices(line).split(/[,。;、!?]/u))) {
-    const literal = part
-      .trim()
-      .replace(
+    const instruction = part.trim()
+    const protectedText = /^(?:请勿|请?不要|不能|不许|请?别|不)(?:把|将)(.+)(?:告诉对方|透露给对方|说出去)$/u.exec(
+      instruction
+    )
+    const literal =
+      protectedText?.[1] ??
+      instruction.replace(
         /^(?:请勿|请?不要|不能|不许|请?别|不)(?:对外|主动)?(?:[向对跟和]对方)?(?:透露|告诉对方|提及|说出|说|提|公开|泄露)[：:\s]*/u,
         ''
       )
