@@ -64,7 +64,8 @@ const before = '(?:之|以)?前'
 const when = `(?:${day}|${calendar}${before}|${calendar}?${clock}(?:${before})?)`
 
 function scheduledAction(action: string): RegExp {
-  return new RegExp(`^(?:(?:${subject}|我这边)就?)?${when}(?:就|会|就会)?${target}?${action}(?:了|啦|哦|哈)?$`, 'u')
+  const start = `(?:(?:${subject}|我这边)就?)?(?:会在|将在|在)?`
+  return new RegExp(`^${start}${when}(?:就|会|就会)?${target}?${action}(?:了|啦|哦|哈)?$`, 'u')
 }
 
 const patterns: Record<CommitmentKind, RegExp[]> = {
@@ -179,7 +180,7 @@ const agreement = new RegExp(`^${conditional}(?:(?:你们?|您|对方)(?:不|还
 const reportedStatus = new RegExp(`^(?:对方|他|她|您|你)说(?:已经|已)${statusAction}了?$`, 'u')
 const directResult = new RegExp(`(${subject})就(?=${statusAction}(?:了|啦|哦|哈)?$)`, 'u')
 
-const resultStart = new RegExp(`(?:我这边|${subject})(?=就|会|将|保证|一定|${when})`, 'u')
+const resultStart = new RegExp(`(?:我这边|${subject})(?=就|会|将|保证|一定|在?${when})`, 'u')
 
 function commitmentBody(body: string): string {
   if (premise.test(body) || reportedStatus.test(body)) return ''
