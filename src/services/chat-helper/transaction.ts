@@ -166,6 +166,13 @@ export function reviewDraftPrice(draft: string, side: 'buy' | 'sell' | '', limit
     )
   )
     return 'manual_review'
+  // A cap, floor or estimate is not an agreed total. Match qualifiers adjacent to the amount.
+  if (
+    /(?:高于|低于)(?:人民币|¥)?\d/u.test(qualifiers) ||
+    /\d万?(?:元|块|圆)(?:钱|人民币)?(?:上下(?!班)|以内|出头|不等|封顶)/u.test(qualifiers)
+  ) {
+    return 'manual_review'
+  }
   // A fractional tail such as 80元五角 or 80块五 is not an integer quote.
   if (/(?:元|圆|块钱?)[零〇一二三四五六七八九两]+(?:角|毛|分)|块钱?[一二三四五六七八九两](?!口价)/u.test(qualifiers)) {
     return 'manual_review'

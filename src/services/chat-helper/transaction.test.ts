@@ -124,6 +124,27 @@ test('only one explicit yuan total can receive a local amount comparison', () =>
   }
 })
 
+test('compares a total, not a price bound or approximation', () => {
+  for (const draft of [
+    '报价80元上下',
+    '报价80元以内',
+    '报价80元出头',
+    '价格80元不等',
+    '报价80元封顶',
+    '预算不高于80元',
+    '价格不低于人民币80元',
+    '预算低于 ¥80',
+    '总价高于80元',
+    '报价80元 人民币 以内',
+    '80块钱上下',
+  ]) {
+    assert.equal(reviewDraftPrice(draft, 'buy', '100'), 'manual_review', draft)
+    assert.equal(reviewDraftPrice(draft, 'sell', '90'), 'manual_review', draft)
+  }
+  assert.equal(reviewDraftPrice('报价80元，上下班都能取', 'buy', '100'), 'amount_in_range')
+  assert.equal(reviewDraftPrice('总价80元，明天见', 'sell', '90'), 'below_floor')
+})
+
 test('fees, unit prices and different currencies must not receive a total-price verdict', () => {
   const ambiguous = [
     '退款80元，另付二十元',
