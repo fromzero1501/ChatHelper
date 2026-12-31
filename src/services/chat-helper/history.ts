@@ -11,6 +11,7 @@ export interface HistoryMessage {
   speaker?: string | null
   timestamp?: number | null
   content?: string | null
+  hasReply?: true
 }
 
 export interface HistorySelectionInput {
@@ -43,6 +44,7 @@ export interface SelectedHistoryMessage {
   timestamp: number
   /** Original text, left untouched. */
   content: string
+  hasReply?: true
   matches: readonly HistoryMatch[]
 }
 
@@ -66,6 +68,7 @@ interface Candidate {
   role: HistoryRole
   timestamp: number
   content: string
+  hasReply?: true
   order: number
 }
 
@@ -150,6 +153,7 @@ export function selectHistory(input: HistorySelectionInput): HistorySelection {
       content,
       order,
     }
+    if (message.hasReply) candidate.hasReply = true
     const rows = grouped.get(candidate.messageId)
     if (rows) rows.push(candidate)
     else grouped.set(candidate.messageId, [candidate])
@@ -198,6 +202,7 @@ export function selectHistory(input: HistorySelectionInput): HistorySelection {
         role: candidate.role,
         timestamp: candidate.timestamp,
         content: candidate.content,
+        ...(candidate.hasReply ? { hasReply: candidate.hasReply } : {}),
         matches: (['recent', 'related'] as const).filter((kind) => matches.has(kind)),
       }
     })

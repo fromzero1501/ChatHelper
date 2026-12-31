@@ -30,8 +30,12 @@ export function hasInlineQuote(content: string): boolean {
   return false
 }
 
-export function isProfileSource(row: { role: 'me' | 'other'; content: string }) {
-  return row.role === 'other' && !hasInlineQuote(row.content)
+export function hasQuote(row: { content?: string | null; hasReply?: true }): boolean {
+  return !!row.hasReply || hasInlineQuote(row.content ?? '')
+}
+
+export function isProfileSource(row: Pick<SelectedHistoryMessage, 'role' | 'content' | 'hasReply'>) {
+  return row.role === 'other' && !hasQuote(row)
 }
 
 // This preview contains raw local data and must never be serialized as a model request.
@@ -39,7 +43,7 @@ export function makeLocalPreview(input: HistorySelectionInput) {
   const { messages } = selectHistory(input)
   const own = messages.filter((row) => row.role === 'me')
   // Some text exports inline another speaker’s quote above the reply. Keep the original intact.
-  const samples = input.manualEntry ? [] : own.filter((row) => !hasInlineQuote(row.content))
+  const samples = input.manualEntry ? [] : own.filter((row) => !hasQuote(row))
   const counterpart = messages.filter((row) => row.role === 'other')
   return {
     messages,
@@ -53,7 +57,7 @@ export interface HistoryConsent {
   sessionId: string
   meId: string | number
   otherId: string | number
-  approved: readonly Pick<SelectedHistoryMessage, 'messageId' | 'content' | 'senderId' | 'sessionId'>[]
+  approved: readonly Pick<SelectedHistoryMessage, 'messageId' | 'content' | 'senderId' | 'sessionId' | 'hasReply'>[]
 }
 
 // Consent covers exact rows, not just mutable identifiers. Do not partially approve a stale selection.
@@ -70,8 +74,17 @@ export function approvedExcerpts(input: HistorySelectionInput, consent: HistoryC
   for (const item of consent.approved) {
     if (ids.has(item.messageId) || item.sessionId !== input.sessionId) return []
     const source = selected.find((row) => row.messageId === item.messageId)
-    if (!source || source.content !== item.content || source.senderId !== item.senderId) return []
+    if (
+      !source ||
+      source.content !== item.content ||
+      source.senderId !== item.senderId ||
+      source.hasReply !== item.hasReply
+    ) {
+      return []
+    }
     ids.add(item.messageId)
   }
-  return selected.filter((row) => ids.has(row.messageId)).map(({ role, content }) => ({ role, content }))
+  return selected
+    .filter((row) => ids.has(row.messageId))
+    .map(({ role, content, hasReply }) => ({ role, content, ...(hasReply ? { hasReply } : {}) }))
 }

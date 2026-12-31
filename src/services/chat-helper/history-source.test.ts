@@ -4,11 +4,11 @@ import test from 'node:test'
 import type { AnalysisSession } from '@/types/base'
 import type { MemberWithStats } from '@/types/analysis'
 import type { MessageAdapter, MessageRecord } from '../message/types.ts'
-import {
-  loadSessionHistoryPreview,
-  type HistoryIdentitySide,
-  type HistoryPreviewServices,
-} from './history-source.ts'
+import { loadSessionHistoryPreview, type HistoryIdentitySide, type HistoryPreviewServices } from './history-source.ts'
+
+import { draftWithHistory, observeSelected, sharingSummary } from './context-draft.ts'
+import { makeLocalPreview } from './preview.ts'
+import { confirmSelection, refreshSelection } from './selection-context.ts'
 
 const SESSION_ID = 'session-a'
 
@@ -141,6 +141,55 @@ test('stops a superseded preview before further reads or returning stale message
   }
 })
 
+test('linked replies stay available for drafting but not for style or profile evidence', async () => {
+  const members = [member(1, 'owner-p', '我'), member(2, 'other-p', '对方')]
+  const own = Array.from({ length: 5 }, (_, i) => message(i + 1, 1, 'owner-p', '我', i, `说明${i}`))
+  const peer = message(6, 2, 'other-p', '对方', 6, '下周确认')
+  const linked = { replyToMessageId: 'old-id', replyToContent: '旧引文', replyToSenderName: '原作者' }
+  async function load(recent: MessageRecord[]) {
+    const { services } = stubServices({ session: session(), members, recent })
+    const preview = await loadSessionHistoryPreview({ sessionId: SESSION_ID }, services)
+    assert.equal(preview.status, 'ready')
+    return preview
+  }
+  const recent = [
+    ...own.slice(0, 4),
+    { ...own[4], ...linked },
+    { ...peer, replyToMessageId: 'unresolved' },
+    message(7, 2, 'other-p', '对方', 7, '先看清单'),
+    message(8, 2, 'other-p', '对方', 8, '再核对配件'),
+  ]
+  const preview = await load(recent)
+  const context = confirmSelection(preview, [5, 6, 7, 8], true)
+  const local = makeLocalPreview(context.input)
+  assert.equal(local.style.status, 'insufficient')
+  assert.equal(local.style.sampleCount, 4)
+  assert.equal(sharingSummary(local.messages).analysis.count, 2)
+  const signal = new AbortController().signal
+  const draft = draftWithHistory({ mode: 'auto', incoming: '行吗', goal: '' }, signal, context)
+  assert.deepEqual(JSON.parse(draft.user).history.slice(0, 2), [
+    { role: 'me', content: '说明4' },
+    { role: 'other', content: '下周确认' },
+  ])
+  assert.doesNotMatch(draft.user, /old-id|旧引文|原作者|unresolved/)
+  let sent: unknown
+  await observeSelected(
+    context,
+    async ({ user }) => {
+      sent = JSON.parse(user).messages
+      return JSON.stringify({ observations: [] })
+    },
+    signal
+  )
+  assert.deepEqual(sent, [
+    { messageId: 1, content: '先看清单' },
+    { messageId: 2, content: '再核对配件' },
+  ])
+  const changed = await load([...own, peer, ...recent.slice(6)])
+  assert.throws(() => refreshSelection(confirmSelection(preview, [7], true), changed))
+  assert.throws(() => refreshSelection(confirmSelection(preview, [6], false), changed))
+})
+
 test('drops a disputed message before participant and content filtering in either read order', async () => {
   const members = [member(1, 'owner-p', '我'), member(2, 'other-p', '对方')]
   const disputed = message(7, 2, 'other-p', '对方', 10, '确认地址')
@@ -150,6 +199,7 @@ test('drops a disputed message before participant and content filtering in eithe
     { ...disputed, senderPlatformId: '' },
     { ...disputed, content: '   ' },
     { ...disputed, content: '确认时间' },
+    { ...disputed, replyToMessageId: 'source' },
   ]
   for (const conflict of conflicts) {
     for (const [left, right] of [
@@ -185,9 +235,7 @@ test('fills sparse windows without letting keyword hits replace recent participa
     type: 1,
   }))
   const recent = [theirs, mine, ...media]
-  const noise = Array.from({ length: 8 }, (_, i) =>
-    message(30 - i, 3, 'third-p', '旁人', 30 - i, '核对清单')
-  )
+  const noise = Array.from({ length: 8 }, (_, i) => message(30 - i, 3, 'third-p', '旁人', 30 - i, '核对清单'))
   const related = [...noise, theirs, message(1, 2, 'other-p', '对方', 1, '核对数量')]
   services.messages.getAllRecentMessages = async (_id, _filter, limit = 100) => ({
     messages: recent.slice(-limit),
@@ -203,9 +251,18 @@ test('fills sparse windows without letting keyword hits replace recent participa
   )
   assert.equal(result.status, 'ready')
   if (result.status !== 'ready') return
-  assert.deepEqual(result.selection.recent.map((row) => row.messageId), [9, 10])
-  assert.deepEqual(result.selection.related.map((row) => row.messageId), [1, 9])
-  assert.deepEqual(result.selection.messages.map((row) => row.messageId), [1, 9, 10])
+  assert.deepEqual(
+    result.selection.recent.map((row) => row.messageId),
+    [9, 10]
+  )
+  assert.deepEqual(
+    result.selection.related.map((row) => row.messageId),
+    [1, 9]
+  )
+  assert.deepEqual(
+    result.selection.messages.map((row) => row.messageId),
+    [1, 9, 10]
+  )
 })
 
 test('bounds sparse reads and never revives recalled or missing text on a wider read', async () => {
@@ -229,7 +286,10 @@ test('bounds sparse reads and never revives recalled or missing text on a wider 
   assert.equal(result.status, 'ready')
   if (result.status !== 'ready') return
   assert.deepEqual(result.selection.recent, [])
-  assert.deepEqual(result.selection.messages.map((row) => row.messageId), [1])
+  assert.deepEqual(
+    result.selection.messages.map((row) => row.messageId),
+    [1]
+  )
   assert.equal(limits.length, 2)
 })
 
@@ -246,11 +306,7 @@ test('rejects a stale refill before any further keyword reads', async () => {
     return { messages, total: 100 }
   }
   await assert.rejects(
-    loadSessionHistoryPreview(
-      { sessionId: SESSION_ID, keywords: ['核对'], recentLimit: 1 },
-      services,
-      () => reads < 2
-    ),
+    loadSessionHistoryPreview({ sessionId: SESSION_ID, keywords: ['核对'], recentLimit: 1 }, services, () => reads < 2),
     /Preview changed/
   )
   assert.equal(reads, 2)
@@ -298,7 +354,10 @@ test('orders same-second local hits like recent messages before applying the rel
   const first = message(11, 2, 'other-p', '对方', 100, '确认时间')
   const second = message(12, 1, 'owner-p', '我', 100, '确认名单')
   const last = message(13, 2, 'other-p', '对方', 100, '确认地址')
-  for (const search of [[last, second, first, earlier], [first, last, second, earlier]]) {
+  for (const search of [
+    [last, second, first, earlier],
+    [first, last, second, earlier],
+  ]) {
     const { services } = stubServices({ session: session(), members, recent: [last], search })
     const result = await loadSessionHistoryPreview(
       { sessionId: SESSION_ID, keywords: ['确认'], recentLimit: 1, relatedLimit: 2 },
@@ -306,9 +365,18 @@ test('orders same-second local hits like recent messages before applying the rel
     )
     assert.equal(result.status, 'ready')
     if (result.status !== 'ready') return
-    assert.deepEqual(result.selection.recent.map((row) => row.messageId), [13])
-    assert.deepEqual(result.selection.related.map((row) => row.messageId), [12, 13])
-    assert.deepEqual(result.selection.messages.map((row) => row.messageId), [12, 13])
+    assert.deepEqual(
+      result.selection.recent.map((row) => row.messageId),
+      [13]
+    )
+    assert.deepEqual(
+      result.selection.related.map((row) => row.messageId),
+      [12, 13]
+    )
+    assert.deepEqual(
+      result.selection.messages.map((row) => row.messageId),
+      [12, 13]
+    )
   }
 })
 
@@ -342,10 +410,7 @@ test('only participant text survives recent and search, including conflicting re
 })
 
 test('loads a private chat preview through the real service contract and reuses history selection', async () => {
-  const members = [
-    member(1, 'owner-p', '阿明'),
-    member(2, 'other-p', '阿明'),
-  ]
+  const members = [member(1, 'owner-p', '阿明'), member(2, 'other-p', '阿明')]
   const overlap = message(12, 1, 'owner-p', '阿明', 300, '可以按流程退款')
   const recent = [
     message(7, 2, '   ', '阿明', 80, '缺少平台标识'),
@@ -369,8 +434,14 @@ test('loads a private chat preview through the real service contract and reuses 
   if (result.status !== 'ready') return
   assert.equal(result.meId, 'owner-p')
   assert.equal(result.otherId, 'other-p')
-  assert.deepEqual(result.selection.recent.map((row) => row.messageId), [11, 12])
-  assert.deepEqual(result.selection.related.map((row) => row.messageId), [9, 12])
+  assert.deepEqual(
+    result.selection.recent.map((row) => row.messageId),
+    [11, 12]
+  )
+  assert.deepEqual(
+    result.selection.related.map((row) => row.messageId),
+    [9, 12]
+  )
   assert.deepEqual(
     result.selection.messages.map((row) => [row.messageId, row.role, row.content]),
     [
@@ -500,7 +571,10 @@ test('rejects an unknown explicit identity and refuses identical me/other ids', 
   assert.equal(unknown.status, 'needs_selection')
   if (unknown.status === 'needs_selection') {
     assert.deepEqual(unknown.missing, ['other'])
-    assert.deepEqual(unknown.candidates.map((choice) => choice.id), ['owner-p', 'other-p'])
+    assert.deepEqual(
+      unknown.candidates.map((choice) => choice.id),
+      ['owner-p', 'other-p']
+    )
   }
   assert.equal(calls.recent.length, 0)
 

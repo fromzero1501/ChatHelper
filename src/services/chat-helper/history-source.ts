@@ -141,6 +141,11 @@ function resolveIdentity(
   return { meId, otherId, missing }
 }
 
+// Only the presence of a linked reply matters for attribution. Keep its details local.
+function hasReply(row: MessageRecord): boolean {
+  return !!(row.replyToMessageId || row.replyToContent || row.replyToSenderName)
+}
+
 function sameMessageRow(left: MessageRecord, right: MessageRecord): boolean {
   return (
     left.id === right.id &&
@@ -148,7 +153,8 @@ function sameMessageRow(left: MessageRecord, right: MessageRecord): boolean {
     left.senderPlatformId === right.senderPlatformId &&
     left.senderName === right.senderName &&
     left.timestamp === right.timestamp &&
-    left.content === right.content
+    left.content === right.content &&
+    hasReply(left) === hasReply(right)
   )
 }
 
@@ -185,6 +191,7 @@ function toHistoryMessages(sessionId: string, rows: readonly MessageRecord[]): H
     speaker: row.senderName,
     timestamp: row.timestamp,
     content: row.content,
+    ...(hasReply(row) ? { hasReply: true as const } : {}),
   }))
 }
 
