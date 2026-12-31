@@ -152,6 +152,17 @@ test('shipping inquiries and declined compensation route by the requested action
   assert.equal(selectExpert({ mode: 'auto', goal: '谈价', incoming: '发货了吗？' }), 'negotiation')
   for (const [incoming, goal, expected] of [
     ['请问这笔订单可以退运费吗？', '', 'service'],
+    ['好的亲', '帮我催商家发货', 'service'],
+    ['能便宜点吗？', '催一下发货', 'service'],
+    ['收到', '催一下卖家尽快发货', 'service'],
+    ['这单怎么还不发货？', '', 'service'],
+    ['怎么还没有发货？', '', 'service'],
+    ['好的', '先别催商家发货，只想谈价格', 'negotiation'],
+    ['好的', '不要催发货，只想和好', 'relationship'],
+    ['别催我，我在发货', '', 'relationship'],
+    ['怎么还不发货？', '安慰朋友', 'relationship'],
+    ['怎么还不发货款？', '', 'relationship'],
+    ['收到', '不要催一催卖家发货，只想谈价', 'negotiation'],
     ['今天能发货吗？', '', 'service'],
     ['订单可以退定金吗？', '', 'service'],
     ['我想谈一下价格', '', 'negotiation'],
