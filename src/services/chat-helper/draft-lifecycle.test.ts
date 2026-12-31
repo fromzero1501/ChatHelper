@@ -5,6 +5,46 @@ import { createReplySession, DraftConfigurationError } from './reply.ts'
 
 const input = { incoming: '对方说我已经同意了', mode: 'auto', goal: '' } as const
 
+test('等值中文及混写金额不得进入请求或可复制草稿，不把数量和不同报价误作限额', async () => {
+  for (const [limits, text] of [
+    ['最高12000元', '一万两千元'],
+    ['最高12000元', '壹万贰仟元整'],
+    ['最高8600元', '8千6百元'],
+    ['最高12000元', '1万2000元'],
+    ['最高12000元', '1 万 2000 元'],
+    ['最高800元', '八百元一件'],
+    ['最高800元', '周一八百元'],
+    ['最高80元', '统一八十元'],
+    ['最高120000元', '十二万元'],
+    ['底价捌佰元', '800元'],
+  ]) {
+    let calls = 0
+    const session = createReplySession(async () => {
+      calls++
+      return text
+    })
+    await assert.rejects(session.generate({ ...input, incoming: text, limits }), /私密/, text)
+    assert.equal(calls, 0)
+    await assert.rejects(session.generate({ ...input, limits }), /私密/, text)
+    assert.equal(calls, 1)
+  }
+  for (const [limits, text] of [
+    ['最高1800元', '周一800元'],
+    ['最高180元', '统一80元'],
+    ['编号0080', '八十元'],
+    ['最高800元', '八百块五'],
+    ['最高800元', '八百元五角'],
+    ['最高800元', '八百块钱五毛'],
+    ['最高1元', '周一咱们一块儿去取件。'],
+    ['最高1元', '还剩一块蛋糕。'],
+  ]) {
+    assert.equal(await createReplySession(async () => text).generate({ ...input, limits }), text)
+  }
+  for (const text of ['一万两千件', '一万两千五百元', '一万两千元五角', '十二元', '一万二元']) {
+    assert.equal(await createReplySession(async () => text).generate({ ...input, limits: '最高12000元' }), text)
+  }
+})
+
 test('keeps keycap prices and separately punctuated private instructions local', async () => {
   for (const [limits, text] of [
     ['最高4387.00元', '可以出价43\uFE0F87元吗？'],

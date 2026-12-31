@@ -59,6 +59,61 @@ function paddedPrices(text: string): string[] {
   return Array.from(prices, (match) => (match[1] ?? match[2]).replace(/^0+(?=\d)/u, ''))
 }
 
+// Parse a group below 万. Do not guess omitted units in colloquial amounts like 一百二.
+function priceGroup(group: string): number | undefined {
+  if (/^\d{1,4}$/u.test(group)) return Number(group)
+  if (!group) return 0
+  const match = /^(?:([1-9])千)?(?:0?([1-9])百)?(?:0?([1-9]?)十)?(0?[1-9])?$/u.exec(group)
+  if (!match) return
+  const [, thousands, hundreds, tens, ones] = match
+  if (ones?.length === 1 && tens === undefined) return
+  const tenCount = tens === '' ? 1 : Number(tens ?? 0)
+  return Number(thousands ?? 0) * 1000 + Number(hundreds ?? 0) * 100 + tenCount * 10 + Number(ones ?? 0)
+}
+
+// Match currency before transliterating, so 周一800元 never turns into 1800元.
+function writtenPrices(text: string): string[] {
+  const numeral = '[零〇一二两三四五六七八九十百千壹贰叁肆伍陆柒捌玖拾佰仟]'
+  const group = `(?:${numeral}|[0-9])+`
+  const fraction = '(?![ \t]*[0-9零〇一二两三四五六七八九壹贰叁肆伍陆柒捌玖][角毛分])'
+  const pattern = new RegExp(
+    `(?<![0-9.亿十百千万])(${group}(?:[ \t]*万(?:[ \t]*${group})?)?)[ \t]*(?:[元圆]${fraction}|块(?![0-9零〇一二两三四五六七八九](?!口价|件|个|台)))`,
+    'gu'
+  )
+  const prices: string[] = []
+  // Keep a weekday or 统一 from becoming the leading digit of the following price.
+  const normalized = normalizePrices(text).replace(
+    /(?:(?:星期|礼拜|周)[一二三四五六]|统一)(?=[零〇一二两三四五六七八九壹贰叁肆伍陆柒捌玖])/gu,
+    ' '
+  )
+  for (const match of normalized.matchAll(pattern)) {
+    const [price, raw] = match
+    if (/^\d+$/u.test(raw)) continue
+    if (
+      price.endsWith('块') &&
+      /^钱[ \t]*[0-9零〇一二两三四五六七八九壹贰叁肆伍陆柒捌玖][角毛分]/u.test(
+        normalized.slice(match.index + price.length)
+      )
+    )
+      continue
+    // A single written digit with 块 may count objects or mean together (一块儿).
+    if (raw.length === 1 && price.endsWith('块') && !normalized.startsWith('钱', match.index + price.length)) continue
+    const value = raw
+      .replace(/[ \t]*万[ \t]*/gu, '万')
+      .replace(/两/gu, '2')
+      .replace(/[零一二三四五六七八九]/gu, (c) => String('零一二三四五六七八九'.indexOf(c)))
+      .replace(/[〇壹贰叁肆伍陆柒捌玖]/gu, (c) => String('〇壹贰叁肆伍陆柒捌玖'.indexOf(c)))
+      .replace(/[拾佰仟]/gu, (c) => '十百千'['拾佰仟'.indexOf(c)])
+    if (/^\d+$/u.test(value) && value.length > 1) continue
+    const [first, rest] = value.split('万')
+    if (rest && /^[1-9]\d{0,2}$/u.test(rest)) continue
+    const high = rest === undefined ? 0 : priceGroup(first)
+    const low = priceGroup(rest ?? first)
+    if (high !== undefined && low !== undefined) prices.push(String(high * 10000 + low))
+  }
+  return prices
+}
+
 function canonicalAmount(value: string): string {
   const [whole, fraction = ''] = value.split('.')
   const decimals = fraction.replace(/0+$/, '')
@@ -83,8 +138,8 @@ export function overlapsPrivate(text: string, limits: string): boolean {
   const protectedAmounts = lines.length === 1 ? amounts(limits) : [...amounts(limits), ...lines.flatMap(amounts)]
   if (protectedAmounts.some((amount) => output.includes(fold(amount)))) return true
   // Compare equivalent decimal spellings without matching a shorter prefix.
-  const protectedPrices = paddedPrices(limits)
-  const visiblePrices = paddedPrices(text)
+  const protectedPrices = [...paddedPrices(limits), ...writtenPrices(limits)]
+  const visiblePrices = [...paddedPrices(text), ...writtenPrices(text)]
   if (
     !protectedPrices.length &&
     !visiblePrices.length &&
