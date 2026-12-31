@@ -27,7 +27,12 @@ const specialties: Record<Expert, string> = {
 
 // Match the requested action first. A price in a complaint is not a request to bargain.
 function classifyIntent(raw: string): Expert | undefined {
-  const text = raw.normalize('NFKC').replace(/\s+/g, '')
+  const text = raw
+    .normalize('NFKC')
+    .replace(/\s+/g, '')
+    // A standalone refusal next to an explicit price-only request is not a refund inquiry.
+    .replace(/(^|[,。;!?])(?:我)?(?:不|别)退[款货][,。;!]?(?=只(?:想|要)?谈价)/g, '$1')
+    .replace(/(只(?:想|要)?谈价格?)[,。;!]?(?:我)?(?:不|别)退[款货](?=[,。;!?]|$)/g, '$1')
   const action = text.replace(
     /(?:不谈|不用|不要|不想|不必|先别|别再|无需|不是要|不需要)(?:再|继续|帮我)?(?:谈(?:一下|一谈|谈)?价格|谈价|价格|砍价|还价|讲价|议价|售后|退款|退钱|(?:谈)?物流|退(?:回|还)?运费(?!险)|退差价|退(?:回|还)?(?:押金|定金)|(?:押金|定金)(?:退还条件|争议)|赔偿|赔付|退货|换货|投诉|道歉|安慰|谈薪|压价)/g,
     ''
