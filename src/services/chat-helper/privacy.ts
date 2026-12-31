@@ -128,7 +128,7 @@ export function overlapsPrivate(text: string, limits: string): boolean {
     const literal =
       protectedText?.[1] ??
       instruction.replace(
-        /^(?:请勿|切勿|禁止|不得|请?不要|不能|不许|请?别|不)(?:对外|主动)?(?:[向对跟和]对方)?(?:透露|告诉对方|提及|说出|说|提|公开|泄露)[：:\s]*/u,
+        /^(?:请勿|切勿|禁止|不得|请?不要|不能|不许|请?别|不)(?:对外|主动)?(?:[向对跟和]对方)?(?:(?:透露|泄露)(?:给对方)?|告诉对方|提及|说出|说|提|公开)[：:\s]*/u,
         ''
       )
     const phrase = fold(literal)
