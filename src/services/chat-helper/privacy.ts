@@ -54,7 +54,7 @@ function amounts(text: string): string[] {
 // Only strip padding on currency amounts. Keep identifiers intact and expand 万 first.
 function paddedPrices(text: string): string[] {
   const prices = normalizePrices(text).matchAll(
-    /(?:¥|人民币)[ \t]*(0\d+(?:\.\d+)?)(?![\d.]|\s*万)|(?<![\d.])(0\d+(?:\.\d+)?)(?=[ \t]*(?:元|块|圆|人民币))/gu
+    /(?:¥|人民币)[ \t]*(0\d+(?:\.\d+)?)(?!\d|\.\d|\s*万)|(?<![\d.])(0\d+(?:\.\d+)?)(?=[ \t]*(?:元|块|圆|人民币))/gu
   )
   return Array.from(prices, (match) => (match[1] ?? match[2]).replace(/^0+(?=\d)/u, ''))
 }
