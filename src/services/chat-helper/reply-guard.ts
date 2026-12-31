@@ -164,6 +164,11 @@ const clauseBoundary =
   /(?<!不)但是?|(?:不过|可是)(?=我|咱们|这边|今天|明天|马上|现在|可以|能否|能不能)|(?<=[吗呢])(?=我|咱们|这边)|(?=[你您](?:能否|能不能|能|可以|方便)(?:再|先)?(?:确认|核对|提供|告知))/u
 
 function splitClauses(text: string): Clause[] {
+  // Keep an explicit refusal with its topic, but not a qualifier such as 做不到当天到账.
+  text = text.replace(
+    /(^|[，,。.!！?？;；\n])((?:全额|给[您你])?退款|给[您你]转账)[，,](?=(?:我们|我|这边)?(?:暂时)?(?:做不到|办不到|没这个权限)(?:[，,。.!！?？;；\n]|$))/gu,
+    '$1$2'
+  )
   const normalized = stripComparisonFormatting(text.normalize('NFKC'))
     .replace(/\u20E3/gu, '')
     .replace(/\r\n?|[\u2028\u2029]/gu, '\n')
