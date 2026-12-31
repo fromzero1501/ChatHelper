@@ -298,6 +298,11 @@ test('separates sentences ending in a period without breaking decimals or ellips
 test('checks independent promises even without punctuation between clauses', () => {
   for (const [text, expected] of [
     ['我不会退款但我今天就发货。', ['shipping']],
+    ['我会退款您还有别的问题吗？', ['refund']],
+    ['我今晚付款你还有其他问题吗？', ['payment']],
+    ['我不会给您退款您还有问题吗？', []],
+    ['我给您退20元可以吗您还有问题吗？', []],
+    ['如果我给您退款您还有其他问题吗？', []],
     ['我不能赔偿但是我现在给您退款。', ['refund']],
     ['可能没货不过我马上退款。', ['refund']],
     ['我会付款但能否今天发货？', ['payment']],

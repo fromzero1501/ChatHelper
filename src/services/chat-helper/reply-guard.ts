@@ -181,7 +181,14 @@ function splitClauses(text: string): Clause[] {
   const result: Clause[] = []
   for (const match of normalized.matchAll(/([^，,。！!？?；;\n:：]+)([，,。！!？?；;\n:：]*)/gu)) {
     const body = (match[1] ?? '').replace(/\s+/g, '')
-    const parts = body.split(clauseBoundary)
+    // A separate follow-up does not turn a promise into a question. Keep hypothetical questions intact.
+    const parts = body
+      .split(clauseBoundary)
+      .flatMap((part) =>
+        /^(?:如果|假如|假设|要是|若|假使)/u.test(part)
+          ? [part]
+          : part.split(/(?=[你您]还有(?:别的|其他|其它|什么)?问题吗)/u)
+      )
     for (const [i, part] of parts.entries()) {
       if (part) result.push({ body: part, delimiter: i === parts.length - 1 ? (match[2] ?? '') : '' })
     }
