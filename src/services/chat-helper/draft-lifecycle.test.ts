@@ -80,6 +80,8 @@ test('等值中文及混写金额不得进入请求或可复制草稿，不把�
 test('私密微信号脱离标签仍须拦截，不把另一账号误作同一人', async () => {
   for (const [limits, text] of [
     ['不要透露客户微信：sunriver', '请联系 sunriver。'],
+    ['不要透露客户微信是sunriver', '请联系 sunriver。'],
+    ['请勿公开我的微信号为 sample-id', '微信是SAMPLE-ID。'],
     ['微信号：sample_id', '请加我 SAMPLE_ID'],
     ['请勿公开我的微信号：sample-id', '微信是sample-id。'],
   ]) {
