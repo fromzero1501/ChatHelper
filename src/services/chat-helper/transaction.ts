@@ -178,7 +178,7 @@ export function reviewDraftPrice(draft: string, side: 'buy' | 'sell' | '', limit
   }
   // A discount is not the price after discount (优惠价 or 优惠后).
   if (
-    /(?:优惠券?|抵扣|立减|便宜|节省|省)(?:了|:)?(?:人民币|¥)?\d/u.test(qualifiers) ||
+    /(?:(?:优惠券?|抵扣|立减|便宜|节省|省)(?:了|:)?|面值(?:为|是|:)?)(?:人民币|¥)?\d/u.test(qualifiers) ||
     /\d万?(?:元|块|圆)(?:钱|人民币)?的?优惠券/u.test(qualifiers)
   ) {
     return 'manual_review'
