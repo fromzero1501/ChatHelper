@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-const ignoreSeparators = /[\p{P}\p{Z}\p{Cf}\s￥¥$]/gu
+const ignoreSeparators = /[\p{P}\p{Z}\s￥¥$]/gu
+
+function normalizeForComparison(text: string): string {
+  return text.normalize('NFKC').replace(/[\p{Cf}\p{Default_Ignorable_Code_Point}\u20E3]/gu, '')
+}
 
 function fold(text: string): string {
-  return text.normalize('NFKC').toLowerCase().replace(ignoreSeparators, '')
+  return normalizeForComparison(text).toLowerCase().replace(ignoreSeparators, '')
 }
 
 // Keep grouped prices intact when splitting a list into private phrases.
 function normalizePrices(text: string): string {
-  return text
-    .normalize('NFKC')
-    .replace(/\p{Cf}/gu, '')
-    .replace(/(?<![\d.])\d{1,3}(?:[, \t]+\d{3}(?!\d))+/gu, (price) => price.replace(/[, \t]/gu, ''))
+  return normalizeForComparison(text).replace(/(?<![\d.])\d{1,3}(?:[, \t]+\d{3}(?!\d))+/gu, (price) =>
+    price.replace(/[, \t]/gu, '')
+  )
 }
 
 function amounts(text: string): string[] {
@@ -37,11 +40,10 @@ export function overlapsPrivate(text: string, limits: string): boolean {
   const output = fold(text)
   if (!output) return false
   const lines = limits.split(/\r\n|[\r\n\u2028\u2029]/u)
-  for (const part of lines.flatMap((line) => normalizePrices(line).split(/[,。;、]/u))) {
-    const literal = part.trim().replace(
-      /^(?:请勿|不要|不能|不许|别|不)(?:对外|主动)?(?:透露|告诉对方|提及|说出|说|提|公开|泄露)[：:\s]*/u,
-      ''
-    )
+  for (const part of lines.flatMap((line) => normalizePrices(line).split(/[,。;、!?]/u))) {
+    const literal = part
+      .trim()
+      .replace(/^(?:请勿|不要|不能|不许|别|不)(?:对外|主动)?(?:透露|告诉对方|提及|说出|说|提|公开|泄露)[：:\s]*/u, '')
     const phrase = fold(literal)
     if (phrase && output.includes(phrase)) return true
   }

@@ -5,6 +5,29 @@ import { createReplySession, DraftConfigurationError } from './reply.ts'
 
 const input = { incoming: '对方说我已经同意了', mode: 'auto', goal: '' } as const
 
+test('keeps keycap prices and separately punctuated private instructions local', async () => {
+  for (const [limits, text] of [
+    ['最高4387.00元', '可以出价43\uFE0F87元吗？'],
+    ['最高4387.00元', '可以出价4️⃣3️⃣8️⃣7️⃣元吗？'],
+    ['不要透露急着搬家', '我急着\uFE0F搬家'],
+    ['不要透露急着搬家！不要提仓库地址', '我急着搬家'],
+    ['不要透露急着搬家？不要提仓库地址', '仓库地址在哪里？'],
+  ]) {
+    let calls = 0
+    const session = createReplySession(async () => {
+      calls++
+      return text
+    })
+    await assert.rejects(session.generate({ ...input, limits, incoming: text }), /私密/)
+    assert.equal(calls, 0)
+    await assert.rejects(session.generate({ ...input, limits, variant: 'clear' }), /私密/)
+    assert.equal(calls, 1)
+  }
+  const different = '可以出价4️⃣0️⃣0️⃣0️⃣元吗？'
+  const session = createReplySession(async () => different)
+  assert.equal(await session.generate({ ...input, limits: '最高4️⃣3️⃣8️⃣7️⃣元', incoming: different }), different)
+})
+
 test('并列报价中的每个私密金额都受保护，千分位不拆成独立报价', async () => {
   const brief = {
     mode: 'negotiation',
