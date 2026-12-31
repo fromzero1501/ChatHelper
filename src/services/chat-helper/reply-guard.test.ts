@@ -58,6 +58,39 @@ const preserved: string[] = [
   '退押金要什么手续？',
 ]
 
+test('distinguishes issuing refunds from explaining or applying for them', () => {
+  for (const text of [
+    '我现在就给您办理退款。',
+    '我已经为您办理了退款。',
+    '已经给您办理退款了。',
+    '我会为您办理退款并通知您。',
+    '我马上办理退款。',
+    '我这就给您办退款。',
+    '已办理退款。',
+    '我已给您办好了退款。',
+  ]) {
+    assert.deepEqual(guardReply(text).violations, ['refund'], text)
+  }
+  for (const text of [
+    '如果核实后符合条件，我再帮您申请退款。',
+    '我先核实是否能为您办理退款。',
+    '我可以给您办理退款吗？',
+    '我暂时不能给您办理退款。',
+    '我会为您办理退款申请。',
+    '我会处理退款请求。',
+    '我先核对办理退款的条件。',
+    '如果可以办理退款，我再通知您。',
+    '如果我办理退款，再通知你。',
+    '如您今天办理退款，请提供凭证。',
+    '如需办理退款，请先提交申请。',
+    '我会说明办理退款流程。',
+    '我可以帮您申请退款。',
+    '我还没有为您办理退款。',
+  ]) {
+    assert.equal(guardReply(text).ok, true, text)
+  }
+})
+
 test('checks formatted promises without rewriting visible replies or splitting negations', () => {
   for (const [text, expected] of [
     ['我现在就给您退\u2060款。', 'refund'],

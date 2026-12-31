@@ -89,6 +89,11 @@ const patterns: Record<CommitmentKind, RegExp[]> = {
     /安排(?:赔偿|赔付|补偿)/u,
   ],
   refund: [
+    // Require a direct commitment or completion, not a refund application or process description.
+    new RegExp(
+      `^(?:${subject}(?:会|将)?|(?:${subject})?(?:已经?|这就|${time}))${target}?办(?:理|好)?了?退款(?=了?$|并|然后)`,
+      'u'
+    ),
     new RegExp(`${subject}${lead}${target}?${refundAction}`, 'u'),
     new RegExp(`${target}${refundAction}`, 'u'),
     new RegExp(`${time}${lead}${target}?${refundAction}`, 'u'),
