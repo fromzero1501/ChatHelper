@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { prepareBrief, type Brief } from './brief'
-import { isQuotableContent } from './history'
+import { isQuotableContent, stripComparisonFormatting } from './history'
 import { overlapsPrivate } from './privacy'
 
 import { commitmentLabels, guardReply } from './reply-guard'
@@ -91,7 +91,7 @@ export function createReplySession(complete: CompleteDraft) {
         throw new Error(`建议中有未经确认的${kinds}承诺，已拦截。请重新生成或自行核对。`)
       }
       // Normalize labels only for detection. Keep the original reply and ordinary lists intact.
-      const labels = text
+      const labels = stripComparisonFormatting(text)
         .normalize('NFKC')
         .replace(/[*_`]/gu, '')
         .replace(/^[ \t]*(?:#{1,6}|>|[-+]|[12][.)、])[ \t]*/gmu, '')
