@@ -10,7 +10,7 @@ export function hasInlineQuote(content: string): boolean {
   for (const [index, line] of lines.entries()) {
     // Ignore invisible formatting only for attribution; keep the original message intact.
     const text = line
-      .replace(/\p{Cf}/gu, '')
+      .replace(/[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, '')
       // Fold only fullwidth syntax, not symbols such as circled numbers.
       .replace(/[［］０-９．]/gu, (char) => char.normalize('NFKC'))
       .trimStart()
@@ -58,7 +58,8 @@ export function approvedExcerpts(input: HistorySelectionInput, consent: HistoryC
     input.meId !== consent.meId ||
     input.otherId !== consent.otherId ||
     !consent.approved.length
-  ) return []
+  )
+    return []
   const selected = selectHistory(input).messages
   const ids = new Set<number>()
   for (const item of consent.approved) {
@@ -67,7 +68,5 @@ export function approvedExcerpts(input: HistorySelectionInput, consent: HistoryC
     if (!source || source.content !== item.content || source.senderId !== item.senderId) return []
     ids.add(item.messageId)
   }
-  return selected
-    .filter((row) => ids.has(row.messageId))
-    .map(({ role, content }) => ({ role, content }))
+  return selected.filter((row) => ids.has(row.messageId)).map(({ role, content }) => ({ role, content }))
 }
