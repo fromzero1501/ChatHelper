@@ -133,6 +133,14 @@ export function overlapsPrivate(text: string, limits: string): boolean {
       )
     const phrase = fold(literal)
     if (phrase && output.includes(phrase)) return true
+    // An explicitly labelled WeChat ID can appear alone. Keep underscores and hyphens as part of the ID.
+    const wechat = /^(?:客户的?|我的|私人)?微信号?:([a-z][a-z0-9_-]{5,19})$/iu.exec(literal)
+    if (wechat) {
+      const ids = normalizeForComparison(text)
+        .toLowerCase()
+        .match(/[a-z0-9_-]+/gu)
+      if (ids?.includes(wechat[1].toLowerCase())) return true
+    }
   }
   // Preserve the joined-digit check and protect each line independently.
   const privateText = splitWrittenPrices(limits)

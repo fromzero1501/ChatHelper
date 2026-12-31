@@ -77,6 +77,28 @@ test('等值中文及混写金额不得进入请求或可复制草稿，不把�
   }
 })
 
+test('私密微信号脱离标签仍须拦截，不把另一账号误作同一人', async () => {
+  for (const [limits, text] of [
+    ['不要透露客户微信：sunriver', '请联系 sunriver。'],
+    ['微信号：sample_id', '请加我 SAMPLE_ID'],
+    ['请勿公开我的微信号：sample-id', '微信是sample-id。'],
+  ]) {
+    let calls = 0
+    const session = createReplySession(async () => {
+      calls++
+      return text
+    })
+    await assert.rejects(session.generate({ ...input, incoming: text, limits }), /私密/, text)
+    assert.equal(calls, 0)
+    await assert.rejects(session.generate({ ...input, variant: 'clear', limits }), /私密/, text)
+    assert.equal(calls, 1)
+  }
+  for (const text of ['请联系 sample_id_more。', '请联系 our_sample_id。', '我会  再核对微信号。']) {
+    const session = createReplySession(async () => text)
+    assert.equal(await session.generate({ ...input, limits: '微信号：sample_id' }), text)
+  }
+})
+
 test('禁止向对方披露的原话不进入请求或改写结果，普通沟通不受影响', async () => {
   const text = '我急着搬家，周五方便吗？'
   for (const limits of [
