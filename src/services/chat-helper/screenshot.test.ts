@@ -14,6 +14,15 @@ import { parsePastedConversation } from './pasted-conversation.ts'
 
 const image = new File(['fixture'], 'test.png', { type: 'image/png' })
 
+test('invisible screenshot rows do not block transcription or consume the line limit', () => {
+  const text = '  好\u200b的  '
+  const rows = splitTranscript([{ rawValue: `\u2060\n${text}\n\u200b` }])
+  assert.deepEqual(rows, [{ text, side: '' }])
+  assert.equal(transcribeLines([{ ...rows[0], side: '对方' }]), `对方：${text}`)
+  const full = Array(100).fill('甲').join('\n')
+  assert.equal(splitTranscript([{ rawValue: `${full}\n\u200b` }]).length, 100)
+})
+
 test('only visible single-line text is ready for screenshot transcription', () => {
   for (const text of ['', '  ', '\u200b\u2060', '第一句\u2028第二句']) {
     assert.equal(isScreenshotLineText(text), false)

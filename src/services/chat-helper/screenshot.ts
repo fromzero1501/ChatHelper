@@ -108,7 +108,7 @@ export function splitTranscript(blocks: readonly { rawValue: string }[]): Screen
   for (const block of blocks) {
     if (typeof block?.rawValue !== 'string') throw new Error('Invalid detection result')
     for (const text of block.rawValue.split(/\r\n|[\r\n\v\f\u2028\u2029]/u)) {
-      if (!text.trim()) continue
+      if (!isQuotableContent(text)) continue
       length += text.length
       if (result.length >= MAX_SCREENSHOT_LINES || length > MAX_SCREENSHOT_CHARS)
         throw new Error('Crop the screenshot first')
