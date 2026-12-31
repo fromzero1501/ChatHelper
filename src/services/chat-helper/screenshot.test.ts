@@ -90,6 +90,17 @@ test('unsupported or invalid pictures never leave a stale preview', async () => 
   assert.deepEqual(released, ['blob:fixture'])
 })
 
+test('merging cannot hide an empty or multiline screenshot row inside valid text', () => {
+  const valid = { side: '对方' as const, text: '确认报价' }
+  for (const text of ['\u200b\u2060', '第一句\u2028第二句']) {
+    const invalid = { ...valid, text }
+    assert.throws(() => mergeScreenshotLines(valid, invalid))
+    assert.throws(() => mergeScreenshotLines(invalid, valid))
+  }
+  const suffix = ' 好\u200b的 '
+  assert.equal(mergeScreenshotLines(valid, { ...valid, text: suffix }).text, valid.text + suffix)
+})
+
 test('joining visual lines keeps punctuation and requires a fresh choice for ambiguous speakers', () => {
   const first = { side: '我', text: '清单： ' } as const
   const next = { side: '我', text: '配件' } as const
