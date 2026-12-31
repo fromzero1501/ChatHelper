@@ -51,6 +51,14 @@ function amounts(text: string): string[] {
   return [...listed, ...joined.map((price) => price.replace(/[,\s]/gu, ''))]
 }
 
+// Only strip padding on currency amounts. Keep identifiers intact and expand 万 first.
+function paddedPrices(text: string): string[] {
+  const prices = normalizePrices(text).matchAll(
+    /(?:¥|人民币)[ \t]*(0\d+(?:\.\d+)?)(?![\d.]|\s*万)|(?<![\d.])(0\d+(?:\.\d+)?)(?=[ \t]*(?:元|块|圆|人民币))/gu
+  )
+  return Array.from(prices, (match) => (match[1] ?? match[2]).replace(/^0+(?=\d)/u, ''))
+}
+
 function canonicalAmount(value: string): string {
   const [whole, fraction = ''] = value.split('.')
   const decimals = fraction.replace(/0+$/, '')
@@ -74,9 +82,16 @@ export function overlapsPrivate(text: string, limits: string): boolean {
   // Preserve the existing joined-digit check and also protect each line independently.
   const protectedAmounts = lines.length === 1 ? amounts(limits) : [...amounts(limits), ...lines.flatMap(amounts)]
   if (protectedAmounts.some((amount) => output.includes(fold(amount)))) return true
-  // Compare equivalent decimal spellings without rounding or matching a shorter prefix.
-  if (!text.includes('万') && !protectedAmounts.some((amount) => amount.endsWith('0') && amount.includes('.')))
+  // Compare equivalent decimal spellings without matching a shorter prefix.
+  const protectedPrices = paddedPrices(limits)
+  const visiblePrices = paddedPrices(text)
+  if (
+    !protectedPrices.length &&
+    !visiblePrices.length &&
+    !text.includes('万') &&
+    !protectedAmounts.some((amount) => amount.endsWith('0') && amount.includes('.'))
+  )
     return false
-  const visible = new Set(amounts(text).map(canonicalAmount))
-  return protectedAmounts.some((amount) => visible.has(canonicalAmount(amount)))
+  const visible = new Set([...amounts(text), ...visiblePrices].map(canonicalAmount))
+  return [...protectedAmounts, ...protectedPrices].some((amount) => visible.has(canonicalAmount(amount)))
 }

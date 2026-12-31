@@ -126,6 +126,38 @@ test('千分位拆出的单个数字不能误拦无关报价，私密短语仍�
   await assert.rejects(session.generate({ ...brief, goal: '告诉他急着搬家' }), /私密限制/)
 })
 
+test('明确的人民币报价去掉前导零仍受保护，不把编号或不同金额当作等价报价', async () => {
+  for (const [limits, text] of [
+    ['上限008600元', '报价8600元'],
+    ['底价０８６００．５０元', '报价8,600.5元'],
+    ['预算￥008600', '报价0.86万'],
+    ['上限008600元', '报价08600元'],
+    ['上限8600.50元', '报价08600.5元'],
+    ['预算￥008600.50', '报价￥08600.5'],
+  ]) {
+    let calls = 0
+    const session = createReplySession(async () => {
+      calls++
+      return text
+    })
+    await assert.rejects(session.generate({ ...input, limits, incoming: text }), /私密/)
+    assert.equal(calls, 0)
+    await assert.rejects(session.generate({ ...input, limits }), /私密/)
+    assert.equal(calls, 1)
+  }
+  for (const [limits, text] of [
+    ['编号008600', '报价8600元'],
+    ['上限008600元', '报价18600元'],
+    ['上限008600元', '报价8600.01元'],
+    ['预算￥000.86万', '报价0.86元'],
+    ['上限008600元', '编号08600'],
+    ['编号008600', '报价08600元'],
+  ]) {
+    const session = createReplySession(async () => text)
+    assert.equal(await session.generate({ ...input, limits, incoming: text }), text)
+  }
+})
+
 test('私密报价去掉小数末尾的零并分组后仍须在本地拦截', async () => {
   const brief = {
     mode: 'negotiation',
