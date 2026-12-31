@@ -85,14 +85,17 @@ function mountHistory(services: Record<string, unknown> = {}, storage?: object) 
     })
   )
   const render = evaluate(template.code).render
-  function control(match: (node: any) => boolean) {
+  function findNode(match: (node: any) => boolean) {
     const nodes = [render({ $t: (key: string) => key }, [], props, state, {}, {})]
     for (const node of nodes) {
       if (!node || typeof node !== 'object') continue
-      if (match(node)) return node.props
+      if (match(node)) return node
       if (Array.isArray(node.children)) nodes.push(...node.children)
     }
-    assert.fail('Expected an available control')
+    assert.fail('Expected a rendered node')
+  }
+  function control(match: (node: any) => boolean) {
+    return findNode(match).props
   }
   function click(label: string) {
     const button = control((node) => node.type === 'button' && node.children?.trim?.() === label)
@@ -106,6 +109,7 @@ function mountHistory(services: Record<string, unknown> = {}, storage?: object) 
     modules,
     storageReads: () => storageReads,
     props,
+    findNode,
     control,
     click,
     events,
@@ -429,7 +433,7 @@ test('撤回选中的原话只保留改写过的手写文字，不保留证据�
 })
 
 async function preparePastedCorrection() {
-  const { state, click, control, storageReads } = mountHistory({
+  const { state, click, control, findNode, storageReads } = mountHistory({
     '../../services/chat-helper/pasted-conversation': await import('../../services/chat-helper/pasted-conversation.ts'),
     '../../services/chat-helper/history': await import('../../services/chat-helper/history.ts'),
     '../../services/chat-helper/context-draft': await import('../../services/chat-helper/context-draft.ts'),
@@ -453,8 +457,17 @@ async function preparePastedCorrection() {
     })),
   }
   state.observations = [{ editing: true, draft: '本次更正', decision: null, observation }]
-  return { state, click, control, storageReads, messages, observation, row: state.observations[0] }
+  return { state, click, control, findNode, storageReads, messages, observation, row: state.observations[0] }
 }
+
+test('核对原话时高亮不在引文前后添加空格', async () => {
+  const { findNode, messages, observation } = await preparePastedCorrection()
+  observation.citations[0].quote = '核对'
+  const quote = findNode((node) => node.type === 'blockquote')
+  const mark = quote.children.find((child: any) => child.type === 'mark')
+  assert.equal(mark.children, '核对')
+  assert.equal(quote.children.map((child: any) => child.children).join(''), messages[0].content)
+})
 
 test('纯不可见字符不能覆盖本次手写更正，也不产生空白临时草稿', async () => {
   const { state, row, control, storageReads } = await preparePastedCorrection()

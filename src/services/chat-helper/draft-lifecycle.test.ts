@@ -558,6 +558,20 @@ test('客服建议和改写均拦截明确的送达保证，保留询问、预�
   }
 })
 
+test('安抚语不掩盖紧随其后的明确承诺，仍保留否定、询问和申请', async () => {
+  for (const [text, reason] of [
+    ['没问题我马上给你付款。', /付款.*拦截/],
+    ['不用担心我今天就给你退款。', /退款.*拦截/],
+    ['请放心我今天把钱原路退回。', /退款.*拦截/],
+    ['您放心我现在就转钱给您。', /付款.*拦截/],
+  ] as const) {
+    await assert.rejects(createReplySession(async () => text).generate(input), reason, text)
+  }
+  for (const text of ['不用担心我不会给你退款。', '没问题我马上给你付款可以吗？', '请放心我会帮您申请退款。']) {
+    assert.equal(await createReplySession(async () => text).generate(input), text)
+  }
+})
+
 test('blocks direct money transfers but not requests, questions or transfer receipts', async () => {
   const input = { mode: 'auto' as const, incoming: '进展怎么样了？', goal: '核实订单' }
   for (const text of [

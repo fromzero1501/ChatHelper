@@ -766,11 +766,11 @@ async function analyze() {
               对方 · {{ source === 'paste' ? '原文行号' : '消息编号' }} {{ cite.messageId }}
             </p>
             <blockquote v-if="cite.span" class="whitespace-pre-wrap break-words">
-              {{ cite.span.before }}
+              <span>{{ cite.span.before }}</span>
               <mark v-if="cite.span.match" class="rounded-sm bg-amber-100 text-gray-900 dark:bg-amber-300">
                 {{ cite.span.match }}
               </mark>
-              {{ cite.span.after }}
+              <span>{{ cite.span.after }}</span>
             </blockquote>
             <p v-else role="status">所选原文已变化，请重新预览并分析。</p>
           </div>

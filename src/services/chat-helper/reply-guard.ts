@@ -203,8 +203,9 @@ const sendInformation = new RegExp(
 )
 
 function commitmentBody(body: string): string {
-  // Keep the rest of the clause intact for any independent promises.
+  // A leading reassurance is not a negation of the speaker’s next action.
   body = body
+    .replace(/^(?:没问题|(?:[你您])?(?:不用担心|请?放心))(?=我|咱们|这边)/u, '')
     .replace(
       /把(?:货物?|包裹|商品|快递|样品|配件)(?:发出去|发出|寄出|发走|寄走|[发寄]给[你您])(?=了|啦|哦|哈|的话|我|并|然后|后再|$)/gu,
       '发货'
