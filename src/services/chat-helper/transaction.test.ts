@@ -108,7 +108,18 @@ test('only one explicit yuan total can receive a local amount comparison', () =>
   assert.equal(reviewDraftPrice('报价80元', 'sell', ''), 'inactive')
   assert.equal(reviewDraftPrice('报价80元', '', '90'), 'inactive')
   assert.equal(reviewDraftPrice('', 'buy', '99'), 'inactive')
-  for (const draft of ['80至90元', '大概80元', '80元另加运费', '定金80元', '80美元', '两百元', '80元/件', '报价80', '¥1.2万', '报价80元，数量2件']) {
+  for (const draft of [
+    '80至90元',
+    '大概80元',
+    '80元另加运费',
+    '定金80元',
+    '80美元',
+    '两百元',
+    '80元/件',
+    '报价80',
+    '¥1.2万',
+    '报价80元，数量2件',
+  ]) {
     assert.equal(reviewDraftPrice(draft, 'buy', '90'), 'manual_review', draft)
   }
 })
@@ -141,6 +152,15 @@ test('fees, unit prices and different currencies must not receive a total-price 
     '一平方米80元',
     '一个月80元',
     '一公斤 ¥80',
+    '80元五角可以吗？',
+    '报价80块钱五毛',
+    '80块五可以吗？',
+    '80元零五分',
+    '80元 五 角',
+    '80元，邮 费 自理',
+    '80元，另 加 费 用',
+    '80元，运\u200B费自理',
+    '80元，快递到\u2060付',
     '80元，快递到付',
     '80元，邮资自理',
     '80元，快递费自理',
@@ -160,6 +180,8 @@ test('fees, unit prices and different currencies must not receive a total-price 
   }
   assert.equal(reviewDraftPrice('报价0.8万元', 'sell', '9000'), 'below_floor')
   assert.equal(reviewDraftPrice('价格是1.2万元。', 'buy', '12000'), 'amount_in_range')
+  assert.equal(reviewDraftPrice('80元整，五点来取', 'buy', '80'), 'amount_in_range')
+  assert.equal(reviewDraftPrice('80.50元', 'buy', '80'), 'above_max')
   assert.equal(reviewDraftPrice('80元包邮', 'buy', '90'), 'amount_in_range')
   for (const draft of ['一共80元', '一口价80元', '统一报价80元', '80元一口价', '总价80元，可以吗？']) {
     assert.equal(reviewDraftPrice(draft, 'buy', '90'), 'amount_in_range', draft)

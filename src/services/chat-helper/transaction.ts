@@ -14,9 +14,7 @@ export interface ParsedAmount {
   normalized: string
 }
 
-export type AmountParseResult =
-  | { ok: true; amount: ParsedAmount }
-  | { ok: false; reason: AmountParseError }
+export type AmountParseResult = { ok: true; amount: ParsedAmount } | { ok: false; reason: AmountParseError }
 
 export type QuoteReviewStatus = 'within_limit' | 'violates_limit' | 'no_limit' | 'manual_review'
 
@@ -72,9 +70,7 @@ export function parseAmount(raw: string | number): AmountParseResult {
   const text = raw.normalize('NFKC').trim().replace(/\s+/g, '')
   if (!text) return { ok: false, reason: 'empty' }
   if (/^[-−]/.test(text)) return { ok: false, reason: 'negative' }
-  const body = text
-    .replace(/^(?:[¥￥]|人民币)/, '')
-    .replace(/(?:元整|块钱|元|块|圆|整)$/, '')
+  const body = text.replace(/^(?:[¥￥]|人民币)/, '').replace(/(?:元整|块钱|元|块|圆|整)$/, '')
   const match = /^((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)(万)?$/.exec(body)
   if (!match) return { ok: false, reason: 'invalid' }
   const mantissa = match[1]
@@ -102,12 +98,14 @@ export function parseAmount(raw: string | number): AmountParseResult {
 export function detectTradeSide(text: string): TradeSide {
   const normalized = text.normalize('NFKC')
   if (/还是|买不买|卖不卖|买或卖|卖或买|不确定|不知道|没定|待定|拿不准/.test(normalized)) return 'unknown'
-  const buy = /(?:我|本人|我们)(?:这边|这方|方)?(?:是|作为|属于|当|做)?(?:一个|一名|个人)?(?:买家|买方|买受人|购买方|采购方|收货方|收货人|买入方|买入)|(?:我|本人|我们)(?:这边|这方)?(?:要|想|打算|准备|负责|来)?(?:买|购买|采购|收购|买入)/.test(
-    normalized
-  )
-  const sell = /(?:我|本人|我们)(?:这边|这方|方)?(?:是|作为|属于|当|做)?(?:一个|一名|个人)?(?:卖家|卖方|出卖方|出售方|供货方|发货方|发货人|卖出方|卖出|商家)|(?:我|本人|我们)(?:这边|这方)?(?:要|想|打算|准备|负责|来)?(?:卖|出售|转让|出手|供货|卖出)/.test(
-    normalized
-  )
+  const buy =
+    /(?:我|本人|我们)(?:这边|这方|方)?(?:是|作为|属于|当|做)?(?:一个|一名|个人)?(?:买家|买方|买受人|购买方|采购方|收货方|收货人|买入方|买入)|(?:我|本人|我们)(?:这边|这方)?(?:要|想|打算|准备|负责|来)?(?:买|购买|采购|收购|买入)/.test(
+      normalized
+    )
+  const sell =
+    /(?:我|本人|我们)(?:这边|这方|方)?(?:是|作为|属于|当|做)?(?:一个|一名|个人)?(?:卖家|卖方|出卖方|出售方|供货方|发货方|发货人|卖出方|卖出|商家)|(?:我|本人|我们)(?:这边|这方)?(?:要|想|打算|准备|负责|来)?(?:卖|出售|转让|出手|供货|卖出)/.test(
+      normalized
+    )
   if (buy && sell) return 'unknown'
   return buy ? 'buy' : sell ? 'sell' : 'unknown'
 }
@@ -129,7 +127,8 @@ export function reviewQuote(input: QuoteReviewInput): QuoteReview {
   const quote = parseAmount(input.quote)
   if (!quote.ok) return manual('quote_invalid')
   const limitRaw = input.side === 'buy' ? input.maxPrice : input.floorPrice
-  if (isUnset(limitRaw)) return { status: 'no_limit', reason: 'no_limit', withinLimit: false, manualReview: false, canSend: true }
+  if (isUnset(limitRaw))
+    return { status: 'no_limit', reason: 'no_limit', withinLimit: false, manualReview: false, canSend: true }
   const limit = parseAmount(limitRaw as string | number)
   if (!limit.ok) return manual('limit_invalid')
   if (input.side === 'buy') {
@@ -154,23 +153,35 @@ export function toModelQuoteContext(review: QuoteReview): { status: QuoteReviewS
 export type DraftPriceCheck = 'inactive' | 'manual_review' | 'above_max' | 'below_floor' | 'amount_in_range'
 
 // Only compare one explicit CNY amount. A result about an amount is never approval of the whole draft.
-export function reviewDraftPrice(
-  draft: string,
-  side: 'buy' | 'sell' | '',
-  limit: string
-): DraftPriceCheck {
+export function reviewDraftPrice(draft: string, side: 'buy' | 'sell' | '', limit: string): DraftPriceCheck {
   if (!draft.trim() || !side || !limit.trim()) return 'inactive'
   const value = draft.normalize('NFKC')
   if (!parseAmount(limit).ok) return 'manual_review'
   // Multiple figures, fees, ranges and unit prices cannot be compared as a single total.
-  if (/[零〇一二三四五六七八九十百千亿两半几数]+(?:元|块|圆)|[约余多折起至]|以上|以下|至少|最多|超过|不到|左右|大概|另加|运费|邮费|定金|订金|尾款|补差|分期|每|单价|含税|不含|外币|美元|美金|日元|韩元|欧元|港元|加元|澳元|新台币|港币|英镑|[$€£%+~–—负-]/u.test(value)) return 'manual_review'
-  // Additional fees, mixed currencies and quantities are not a single comparable total.
-  // Remove spaces only for qualifiers; separate numeric figures must stay separate.
-  const qualifiers = value.replace(/\s+/gu, '')
-  if (/[零〇一二三四五六七八九十百千万亿两半几数]+(?:件|盒|套|份|箱|包|捆|台|个|瓶|袋|斤|公斤|千克|公里|小时|分钟|平方米|立方米)/u.test(qualifiers)) {
+  // Compact qualifiers only; separate numeric figures must stay separate.
+  const qualifiers = value.replace(/[\s\p{Cf}\p{Default_Ignorable_Code_Point}]+/gu, '')
+  if (
+    /[零〇一二三四五六七八九十百千亿两半几数]+(?:元|块|圆)|[约余多折起至]|以上|以下|至少|最多|超过|不到|左右|大概|另加|运费|邮费|定金|订金|尾款|补差|分期|每|单价|含税|不含|外币|美元|美金|日元|韩元|欧元|港元|加元|澳元|新台币|港币|英镑|[$€£%+~–—负-]/u.test(
+      qualifiers
+    )
+  )
+    return 'manual_review'
+  // A fractional tail such as 80元五角 or 80块五 is not an integer quote.
+  if (/(?:元|圆|块钱?)[零〇一二三四五六七八九两]+(?:角|毛|分)|块钱?[一二三四五六七八九两](?!口价)/u.test(qualifiers)) {
     return 'manual_review'
   }
-  if (/(?:另(?:计|付|收|算|议)|余款|尾款|到付|邮资|快递费|配送费|加急费|安装费|上楼费|手续费|包装费|服务费|税费|运费|差价|首付|首款|分批|分次|押金|预付|预售|订金|按件|每件|美元|欧元|日元|港币|港元|美金|英镑|外币|USD|JPY|EUR|GBP|HKD|CAD|AUD|USDT)/iu.test(qualifiers)) {
+  if (
+    /[零〇一二三四五六七八九十百千万亿两半几数]+(?:件|盒|套|份|箱|包|捆|台|个|瓶|袋|斤|公斤|千克|公里|小时|分钟|平方米|立方米)/u.test(
+      qualifiers
+    )
+  ) {
+    return 'manual_review'
+  }
+  if (
+    /(?:另(?:计|付|收|算|议)|余款|尾款|到付|邮资|快递费|配送费|加急费|安装费|上楼费|手续费|包装费|服务费|税费|运费|差价|首付|首款|分批|分次|押金|预付|预售|订金|按件|每件|美元|欧元|日元|港币|港元|美金|英镑|外币|USD|JPY|EUR|GBP|HKD|CAD|AUD|USDT)/iu.test(
+      qualifiers
+    )
+  ) {
     return 'manual_review'
   }
   if (/[零〇一二三四五六七八九十百千万亿两半几数]+(?:[千百十万亿])(?:元|圆|块)/u.test(value)) return 'manual_review'
@@ -186,13 +197,16 @@ export function reviewDraftPrice(
   // A quantity can precede or follow the amount, even when only one digit string is present.
   const tail = after.slice(suffix?.[0].length ?? 0).trimStart()
   const unitBefore =
-    /一\s*(?!共|口价)(?:平方[米尺]|立方米|公斤|千克|公里|小时|分钟|个月|\p{Script=Han})\s*(?:人民币|¥)?$/u.test(before.replace(/\s+/gu, ''))
+    /一\s*(?!共|口价)(?:平方[米尺]|立方米|公斤|千克|公里|小时|分钟|个月|\p{Script=Han})\s*(?:人民币|¥)?$/u.test(
+      before.replace(/\s+/gu, '')
+    )
   if (unitBefore || /^(?:\/|一(?!口价)\s*\p{Script=Han})/u.test(tail)) {
     return 'manual_review'
   }
   if (!suffix && (!prefix || (after && !/^[,。!？?;；、)）]/u.test(after)))) return 'manual_review'
   const quote = number + (suffix?.[1] ?? '')
-  const result = side === 'buy' ? reviewQuote({ side, quote, maxPrice: limit }) : reviewQuote({ side, quote, floorPrice: limit })
+  const result =
+    side === 'buy' ? reviewQuote({ side, quote, maxPrice: limit }) : reviewQuote({ side, quote, floorPrice: limit })
   if (result.reason === 'above_max' || result.reason === 'below_floor') return result.reason
   return result.status === 'within_limit' ? 'amount_in_range' : 'manual_review'
 }
