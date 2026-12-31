@@ -204,6 +204,10 @@ test('split payments and per-person amounts are not single totals', () => {
   for (const draft of [
     '分两笔，各80元',
     '分笔支付80元',
+    '首笔80元',
+    '首期80元',
+    '第二期80元',
+    '第一期款80元',
     '分两次付80元',
     '两笔各80元',
     '双方各付80元',
@@ -220,6 +224,7 @@ test('split payments and per-person amounts are not single totals', () => {
   }
   assert.equal(reviewDraftPrice('各位，合计80元', 'buy', '100'), 'amount_in_range')
   assert.equal(reviewDraftPrice('这笔报价80元', 'sell', '100'), 'below_floor')
+  assert.equal(reviewDraftPrice('一笔付清80元', 'buy', '70'), 'above_max')
 })
 
 test('fees, unit prices and different currencies must not receive a total-price verdict', () => {
