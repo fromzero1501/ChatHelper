@@ -54,13 +54,14 @@ const itemRefund = `(?:退了?${refundItem}|把${refundItem}退给[你您])`
 const refundAction = `(?:退款|退钱|退还|退回|${itemRefund}|退给你|退给您|把钱退给[你您]|(?<=给[你您])退(?=[了啦呀啊]?(?:$|[，。！？、；,.!;?]))|返现|返还|退${moneyAmount})`
 
 // Restrict short scheduled promises to a whole clause: a buyer's request or an order description is not a promise.
+const period = '(?:一早|早上|上午|中午|下午|晚上)'
+const day = `(?:今晚|明早|明晚|(?:今天|明天|后天)${period}?)`
+const clock = '(?:[0-9一二两三四五六七八九十]{1,3}点半?)'
+const deadline = `(?:${day}|${period}|(?:本|下)?周[一二三四五六日天]${period}?)${clock}?(?:之|以)?前`
+const when = `(?:${day}|${deadline})`
+
 function scheduledAction(action: string): RegExp {
-  const period = '(?:一早|早上|上午|中午|下午|晚上)'
-  const day = `(?:今晚|明早|明晚|(?:今天|明天|后天)${period}?)`
-  const clock = '(?:[0-9一二两三四五六七八九十]{1,3}点半?)'
-  const deadline = `(?:${day}|${period}|(?:本|下)?周[一二三四五六日天]${period}?)${clock}?(?:之|以)?前`
-  const when = `(?:${day}|${deadline})`
-  return new RegExp(`^(?:${subject}|我这边)?${when}(?:就|会|就会)?${target}?${action}(?:了|啦|哦|哈)?$`, 'u')
+  return new RegExp(`^(?:(?:${subject}|我这边)就?)?${when}(?:就|会|就会)?${target}?${action}(?:了|啦|哦|哈)?$`, 'u')
 }
 
 const patterns: Record<CommitmentKind, RegExp[]> = {
@@ -166,17 +167,19 @@ function splitClauses(text: string): Clause[] {
 const statusAction = `(?:${paymentStatus}|${shippingAction}|${compensationAction}|${refundAction})`
 const conditional = '(?:如果|假如|要是|若)'
 const premise = new RegExp(
-  `^${conditional}(?:你们?|您|我们?|这边|对方)?(?:今天|明天|后天|今晚|明早|明晚)?(?:已经?|能|可以|会|就|还没|尚未|没有|未)?${statusAction}了?(?:的话)?$`,
+  `^${conditional}(?:你们?|您|我们?|这边|对方)?${when}?(?:已经?|能|可以|会|就|还没|尚未|没有|未)?${statusAction}了?(?:的话)?$`,
   'u'
 )
-const agreement = new RegExp(`^${conditional}(?:你们?|您|对方)(?:不|还没|没有|没)?同意(?:的话)?$`, 'u')
+const agreement = new RegExp(`^${conditional}(?:(?:你们?|您|对方)(?:不|还没|没有|没)?同意|可以)(?:的话)?$`, 'u')
 const reportedStatus = new RegExp(`^(?:对方|他|她|您|你)说(?:已经|已)${statusAction}了?$`, 'u')
 const directResult = new RegExp(`(${subject})就(?=${statusAction}(?:了|啦|哦|哈)?$)`, 'u')
+
+const resultStart = new RegExp(`(?:我这边|${subject})(?=就|会|将|保证|一定|${when})`, 'u')
 
 function commitmentBody(body: string): string {
   if (premise.test(body) || reportedStatus.test(body)) return ''
   // Keep a negation in a recognized condition from suppressing the speaker's own promise.
-  const consequence = /(?:我这边|我们|我|这边|咱们)(?:就|会|将|保证|一定)/u.exec(body)
+  const consequence = resultStart.exec(body)
   if (consequence) {
     const condition = body.slice(0, consequence.index)
     if (premise.test(condition) || agreement.test(condition)) body = body.slice(consequence.index)
