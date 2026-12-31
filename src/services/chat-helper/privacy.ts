@@ -118,7 +118,16 @@ export function overlapsPrivate(text: string, limits: string): boolean {
   if (!limits.trim()) return false
   const output = fold(text)
   if (!output) return false
+  // Treat consecutive numbered lines as a list, not as prices. Preserve decimal amounts.
+  const numbered = /^[ \t]*(\d{1,2})(?:\.[ \t]+|、[ \t]*)(?=\S)/u
   const lines = privateLines(limits)
+  const isList = numbered.exec(lines[0])?.[1] === '1' && numbered.exec(lines[1] ?? '')?.[1] === '2'
+  if (isList) {
+    for (const [index, line] of lines.entries()) {
+      if (numbered.exec(line)?.[1] !== String(index + 1)) break
+      lines[index] = line.replace(numbered, '')
+    }
+  }
   const parts = lines.flatMap((line) => normalizePrices(line).split(/[,。;、!?]/u))
   const amountParts: string[] = []
   let hasAccount = false
@@ -158,7 +167,8 @@ export function overlapsPrivate(text: string, limits: string): boolean {
   }
   // Exclude account digits without changing the original grouping of ordinary limits.
   const amountLines = hasAccount ? amountParts : lines
-  const privateText = splitWrittenPrices(hasAccount ? amountParts.join(';') : limits)
+  const amountText = isList ? lines.join('\n') : limits
+  const privateText = splitWrittenPrices(hasAccount ? amountParts.join(';') : amountText)
   const protectedAmounts = amounts(privateText.rest)
   if (amountLines.length > 1)
     protectedAmounts.push(...amountLines.flatMap((line) => amounts(splitWrittenPrices(line).rest)))

@@ -140,6 +140,7 @@ test('禁止向对方披露的原话不进入请求或改写结果，普通沟�
     '请勿主动向对方提及：我急着搬家',
     '请不要告诉对方我急着搬家',
     '- 不要透露我急着搬家\n- 不要提仓库地址',
+    '1. 不要透露我急着搬家\n2. 不要提仓库地址',
     '•请不要把我急着搬家告诉对方',
     '* 请勿向对方透露我急着搬家',
     '不要透露给对方我急着搬家',
@@ -170,6 +171,11 @@ test('禁止向对方披露的原话不进入请求或改写结果，普通沟�
   }
   for (const limits of ['请把我急着搬家告诉对方', '不要把我急着搬家当成理由']) {
     assert.equal(await createReplySession(async () => text).generate({ ...input, limits }), text)
+  }
+  for (const limits of ['1. 不要透露我急着搬家\n2. 不要提仓库地址', '1、不要透露我急着搬家\n2、不要提仓库地址']) {
+    const date = '请问1号方便吗？'
+    const session = createReplySession(async () => date)
+    assert.equal(await session.generate({ ...input, incoming: date, limits }), date)
   }
   const reply = '我会向对方核实时间。'
   const session = createReplySession(async () => reply)
