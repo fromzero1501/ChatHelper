@@ -5,6 +5,25 @@ import { createReplySession, DraftConfigurationError } from './reply.ts'
 
 const input = { incoming: '对方说我已经同意了', mode: 'auto', goal: '' } as const
 
+test('整段备选不能成为可复制草稿，单条分行回复保留原文', async () => {
+  for (const text of [
+    '回复一：请问周五方便吗？\n回复二：周六也可以吗？',
+    '建议一：先核实。\n建议二：再确认。',
+    '回复 1: 请核对时间。\r\n回复 2: 麻烦确认一下时间。',
+  ]) {
+    const session = createReplySession(async () => text)
+    await assert.rejects(session.generate(input), /多条备选/, text)
+    await assert.rejects(session.generate({ ...input, variant: 'gentle' }), /多条备选/, text)
+  }
+  for (const text of [
+    '周五可以吗？\n我再确认一下。',
+    '1. 我先核对清单。\n2. 请问周五方便吗？',
+    '我建议一会儿再联系。',
+  ]) {
+    assert.equal(await createReplySession(async () => text).generate(input), text)
+  }
+})
+
 test('等值中文及混写金额不得进入请求或可复制草稿，不把数量和不同报价误作限额', async () => {
   for (const [limits, text] of [
     ['最高12000元', '一万两千元'],

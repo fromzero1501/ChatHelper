@@ -90,6 +90,10 @@ export function createReplySession(complete: CompleteDraft) {
         const kinds = review.violations.map((kind) => commitmentLabels[kind]).join('、')
         throw new Error(`建议中有未经确认的${kinds}承诺，已拦截。请重新生成或自行核对。`)
       }
+      // Keep ordinary numbered lists; only reject paired alternative labels.
+      if (/^(回复|建议)[ \t]*[一1１][ \t]*[:：][^\r\n]+[\r\n]+[ \t]*\1[ \t]*[二2２][ \t]*[:：]/u.test(text)) {
+        throw new Error('建议中包含多条备选回复，已拦截。请重新生成一条回复。')
+      }
       return text
     } finally {
       if (current === own) current = undefined
