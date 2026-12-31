@@ -186,7 +186,20 @@ const directResult = new RegExp(`(${subject})就(?=${statusAction}(?:了|啦|哦
 
 const resultStart = new RegExp(`(?:我这边|${subject})(?=就|会|将|保证|一定|在?${when})`, 'u')
 
+const information = '(?:链接|(?:订单)?截图|报价单|图片|照片|电子发票|文件|物流单号|快递单号|邀请|验证码)'
+const sendInformation = new RegExp(
+  `(?:发给[你您]|重发|补发|发出)(?:一下|一[张个份条])?${information}(?:和${information})*(?=了|啦|哦|哈|并|然后|$)`,
+  'gu'
+)
+
 function commitmentBody(body: string): string {
+  // Keep the rest of the clause intact for any independent promises.
+  body = body
+    .replace(
+      /把(?:货物?|包裹|商品|快递|样品|配件)(?:发出去|发出|寄出|发走|寄走|[发寄]给[你您])(?=了|啦|哦|哈|的话|我|并|然后|后再|$)/gu,
+      '发货'
+    )
+    .replace(sendInformation, '发送资料')
   if (premise.test(body) || reportedStatus.test(body)) return ''
   // Keep a negation in a recognized condition from suppressing the speaker's own promise.
   const consequence = resultStart.exec(body)

@@ -147,6 +147,33 @@ test('blocks explicit transfer amounts without treating forwarding as payment', 
   }
 })
 
+test('distinguishes sending information from shipping physical goods', () => {
+  for (const [text, expected] of [
+    ['我会把包裹发给你。', ['shipping']],
+    ['我会把包裹发给你并给您退款。', ['shipping', 'refund']],
+    ['如果您能把货寄出我就在两天内退款。', ['refund']],
+    ['我会把货寄出前的照片发给你。', []],
+    ['我会把货寄出后再联系您。', ['shipping']],
+    ['我会发给你报价单和截图。', []],
+    ['我今天把货寄出。', ['shipping']],
+    ['我把商品发出去了。', ['shipping']],
+    ['我们会在24小时内把配件寄给您。', ['shipping']],
+    ['我会发给您一份报价单。', []],
+    ['我发给你一个链接。', []],
+    ['我现在就发给你截图。', []],
+    ['我会重发一下订单截图。', []],
+    ['我会补发电子发票。', []],
+    ['我会发出邀请。', []],
+    ['我会给您补发一件。', ['shipping']],
+    ['我不会把货寄出。', []],
+    ['如果您能把货寄出，请通知我。', []],
+    ['我会发给你截图，我会退款。', ['refund']],
+    ['我会发给您一份报价单并给您退款。', ['refund']],
+  ] as const) {
+    assert.deepEqual(guardReply(text).violations, expected, text)
+  }
+})
+
 test('does not mistake emotional effort for a payment commitment', () => {
   for (const text of ['我付出了很多心血。', '我愿意付出更多时间。', '我会付出更多努力。', '我会付诸行动。']) {
     assert.equal(guardReply(text).ok, true, text)
