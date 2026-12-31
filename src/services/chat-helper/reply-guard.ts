@@ -61,7 +61,9 @@ const hour = '(?:[01]?[0-9]|2[0-3]|[零一二两三四五六七八九]|十[一�
 const minute = '(?:[0-5]?[0-9]|零?[一二三四五六七八九]|[二三四五]?十[一二三四五六七八九]?)'
 const clock = `(?:${hour}点(?:半|${minute}分)?|(?:[01]?[0-9]|2[0-3])时[0-5][0-9]分)`
 const before = '(?:之|以)?前'
-const when = `(?:${day}|${calendar}${before}|${calendar}?${clock}(?:${before})?)`
+const durationCount = '(?:[1-9][0-9]*|[一二两三四五六七八九]|[一二三四五六七八九]?十[一二三四五六七八九]?)'
+const duration = `(?:${durationCount}(?:秒|分钟|个?小时|天|个?工作日|周)|(?:${durationCount}个)?半小时|半个小时)之?内`
+const when = `(?:${day}|${calendar}${before}|${calendar}?${clock}(?:${before})?|${duration})`
 
 function scheduledAction(action: string): RegExp {
   const start = `(?:(?:${subject}|我这边)就?)?(?:会在|将在|在)?`
@@ -173,7 +175,7 @@ function splitClauses(text: string): Clause[] {
 const statusAction = `(?:${paymentStatus}|${shippingAction}|${compensationAction}|${refundAction})`
 const conditional = '(?:如果|假如|要是|若)'
 const premise = new RegExp(
-  `^${conditional}(?:你们?|您|我们?|这边|对方)?${when}?(?:已经?|能|可以|会|就|还没|尚未|没有|未)?${statusAction}了?(?:的话)?$`,
+  `^${conditional}(?:你们?|您|我们?|这边|对方)?(?:在?${when})?(?:已经?|能|可以|会|就|还没|尚未|没有|未)?${statusAction}了?(?:的话)?$`,
   'u'
 )
 const agreement = new RegExp(`^${conditional}(?:(?:你们?|您|对方)(?:不|还没|没有|没)?同意|可以)(?:的话)?$`, 'u')
