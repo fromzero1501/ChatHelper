@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { prepareBrief, type Brief } from './brief'
+import { isQuotableContent } from './history'
 import { overlapsPrivate } from './privacy'
 
 import { commitmentLabels, guardReply } from './reply-guard'
@@ -23,11 +24,10 @@ const privateWarning = '建议可能包含私密限制，已停止显示。请�
 
 // Keep limits local: a free-form instruction is not an enforceable budget.
 export function checkDraft(value: string, limits = ''): string {
-  if (typeof value !== 'string' || !value.trim()) throw new Error('没有收到可用的回复，请重试。')
+  if (!isQuotableContent(value)) throw new Error('没有收到可用的回复，请重试。')
   if (overlapsPrivate(value, limits)) throw new Error(privateWarning)
   return value.trim()
 }
-
 
 const variantGuides = {
   concise: '用一两句日常口语直接回答，保留关键条件和必要的否定，不用开场套话。',

@@ -88,7 +88,7 @@ function foldKeyword(value: string): string {
   return value.normalize('NFKC').toLowerCase()
 }
 
-function isQuotableContent(value: unknown): value is string {
+export function isQuotableContent(value: unknown): value is string {
   return typeof value === 'string' && /[^\s\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/u.test(value)
 }
 

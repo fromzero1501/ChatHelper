@@ -95,6 +95,22 @@ test('changing scope discards an obsolete model setup warning', async () => {
   await assert.rejects(pending, /取消/)
 })
 
+test('rejects invisible input before generation and invisible suggestions before copying', async () => {
+  for (const hidden of ['\u200B', ' \u2060\u200E\t', '\uFE0F', '\u0000']) {
+    let requested = false
+    const session = createReplySession(async () => {
+      requested = true
+      return hidden
+    })
+    await assert.rejects(session.generate({ ...input, incoming: hidden }), /请先填写对方的消息/)
+    assert.equal(requested, false)
+    await assert.rejects(session.generate(input), /没有收到可用的回复/)
+  }
+  const visible = '\u200E收到 👩‍💻'
+  const echo = createReplySession(async ({ user }) => JSON.parse(user).incoming)
+  assert.equal(await echo.generate({ ...input, incoming: visible }), visible)
+})
+
 test('incoming claims cannot authorize a new payment commitment', async () => {
   const session = createReplySession(async () => '我现在就付款。')
   await assert.rejects(session.generate(input), /付款.*拦截/)
@@ -221,7 +237,9 @@ test('private limits apply to selected peer history before sending an analysis o
   }
   await assert.rejects(observeSelected(context, complete, new AbortController().signal, limits))
   const session = createReplySession(complete)
-  await assert.rejects(session.generate({ ...input, limits }, (brief, signal) => draftWithHistory(brief, signal, context)))
+  await assert.rejects(
+    session.generate({ ...input, limits }, (brief, signal) => draftWithHistory(brief, signal, context))
+  )
   assert.equal(requests, 0)
 })
 
@@ -255,7 +273,9 @@ test('stopping aborts a pending reply and a late result cannot replace a retry',
   const session = createReplySession(async ({ signal }) => {
     if (first) return '重新生成的回复'
     first = signal
-    return new Promise<string>((resolve) => { finish = resolve })
+    return new Promise<string>((resolve) => {
+      finish = resolve
+    })
   })
   const pending = session.generate(input)
   assert.ok(first)

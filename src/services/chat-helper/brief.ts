@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { isQuotableContent } from './history'
+
 export type Mode = 'auto' | 'relationship' | 'negotiation' | 'service'
 export type Expert = Exclude<Mode, 'auto'>
 
@@ -31,12 +33,20 @@ function classifyIntent(raw: string): Expert | undefined {
     ''
   )
   const deliveryInquiry =
-    /(?:包裹|快递|订单)(?:怎么|为什么)?(?:还|一直|至今|仍然|仍)?没(?:有)?(?:送达|到(?!账|款))|没(?:有)?到货/.test(action) ||
+    /(?:包裹|快递|订单)(?:怎么|为什么)?(?:还|一直|至今|仍然|仍)?没(?:有)?(?:送达|到(?!账|款))|没(?:有)?到货/.test(
+      action
+    ) ||
     /(?:包裹|快递|订单|这单)(?:预计|大概)?(?:什么时候|何时|哪天)(?:能|可以|会)?(?:送达|到)(?!店|场|岗)/.test(action) ||
     /(?:包裹|快递|订单|这单)(?:今天|明天|后天)?(?:能否|能不能|能|可以|可不可以)送达(?:吗|么|呢|[?？]|$)/.test(action) ||
-    /(?:什么时候|何时|哪天|几天|能否|能不能|能|可以|可不可以)(?:能|可以|会)?(?:到货|收到货)(?:吗|么|呢|[?？]|$)/.test(action)
+    /(?:什么时候|何时|哪天|几天|能否|能不能|能|可以|可不可以)(?:能|可以|会)?(?:到货|收到货)(?:吗|么|呢|[?？]|$)/.test(
+      action
+    )
   if (deliveryInquiry) return 'service'
-  if (/售后|退款|退货|退换|换货|退差价|退钱|退(?:回|还)?运费(?!险)|投诉|物流|补发|催发货|客诉|赔付|赔偿|漏发|发错|没收到|破损|质量问题|签收|催单|快递到哪|发货了吗|发货了没|没发货|什么时候发货|何时发货|(?:能否|能不能|能|可以|可不可以)(?:安排)?发货(?:吗|么|呢|[?？]|$)|快递单号|订单什么时候到|订单何时到/.test(action)) {
+  if (
+    /售后|退款|退货|退换|换货|退差价|退钱|退(?:回|还)?运费(?!险)|投诉|物流|补发|催发货|客诉|赔付|赔偿|漏发|发错|没收到|破损|质量问题|签收|催单|快递到哪|发货了吗|发货了没|没发货|什么时候发货|何时发货|(?:能否|能不能|能|可以|可不可以)(?:安排)?发货(?:吗|么|呢|[?？]|$)|快递单号|订单什么时候到|订单何时到/.test(
+      action
+    )
+  ) {
     return 'service'
   }
   const depositReturn = /退(?:还|回)?(?:押金|定金)|(?:押金|定金)(?:能|可以|能不能|可不可以)退/.test(action)
@@ -51,7 +61,9 @@ function classifyIntent(raw: string): Expert | undefined {
     )
   if (
     priceReduction ||
-    /砍价|报价|还价|谈(?:一下|一谈|谈)?价格|价格(?:能|可以|能不能)谈|谈价|谈判|谈薪|议价|讲价|压价|预算|底价|包邮|自提|便宜(?:一)?点|最低(?:价|多少)|成交价|让价|优惠点|打折|收购价|到手价|\d+(?:元|块)?(?:能出|出吗|能卖|卖吗|包邮|能拿|不卖|不出|拿下|最低)|(?:最低|最少|一口价|只要|降到|最多出|到手|少不了)[:：¥￥]?\d+/.test(action)
+    /砍价|报价|还价|谈(?:一下|一谈|谈)?价格|价格(?:能|可以|能不能)谈|谈价|谈判|谈薪|议价|讲价|压价|预算|底价|包邮|自提|便宜(?:一)?点|最低(?:价|多少)|成交价|让价|优惠点|打折|收购价|到手价|\d+(?:元|块)?(?:能出|出吗|能卖|卖吗|包邮|能拿|不卖|不出|拿下|最低)|(?:最低|最少|一口价|只要|降到|最多出|到手|少不了)[:：¥￥]?\d+/.test(
+      action
+    )
   ) {
     return 'negotiation'
   }
@@ -69,7 +81,7 @@ export function selectExpert(brief: Brief): Expert {
 
 export function prepareBrief(brief: Brief) {
   const incoming = brief.incoming.trim()
-  if (!incoming) throw new Error('请先填写对方的消息')
+  if (!isQuotableContent(incoming)) throw new Error('请先填写对方的消息')
   const expert = selectExpert(brief)
   const instructions = [
     specialties[expert],
