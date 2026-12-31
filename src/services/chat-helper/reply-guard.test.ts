@@ -58,6 +58,20 @@ const preserved: string[] = [
   '退押金要什么手续？',
 ]
 
+test('checks formatted promises without rewriting visible replies or splitting negations', () => {
+  for (const [text, expected] of [
+    ['我现在就给您退\u2060款。', 'refund'],
+    ['我明天发\u200e货。', 'shipping'],
+    ['我会赔\uFE0F偿。', 'compensation'],
+    ['我现在转给您5️⃣0️⃣元。', 'payment'],
+  ] as const) {
+    assert.deepEqual(guardReply(text).violations, [expected], text)
+  }
+  for (const text of ['我不\u2060会给您退款。', '可以发\u200e货吗？', '👩‍💻收到，我先核实。']) {
+    assert.equal(guardReply(text).ok, true, text)
+  }
+})
+
 test('flags assertive payment, shipping, compensation, and refund promises', () => {
   for (const [text, expected] of positives) {
     const result = guardReply(text)

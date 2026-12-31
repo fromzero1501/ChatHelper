@@ -126,7 +126,7 @@ const clauseBoundary =
 function splitClauses(text: string): Clause[] {
   const normalized = text
     .normalize('NFKC')
-    .replace(/[\u200B-\u200D\uFEFF]/g, '')
+    .replace(/[\p{Cf}\p{Default_Ignorable_Code_Point}\u20E3]/gu, '')
     .replace(/\r\n?|[\u2028\u2029]/gu, '\n')
     // Keep thousands separators inside monetary amounts from ending the clause.
     .replace(/(?<=\d),(?=\d{3}(?!\d))/gu, '')
