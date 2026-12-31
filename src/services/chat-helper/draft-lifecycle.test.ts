@@ -346,6 +346,46 @@ test('stopping aborts a pending reply and a late result cannot replace a retry',
   await assert.rejects(pending, /取消/)
 })
 
+test('明确约定早晚时段的操作不能直接成为建议，保留催促、预估和订单描述', async () => {
+  const brief = { mode: 'service' as const, incoming: '什么时候处理？', goal: '核实进度' }
+  for (const [text, reason] of [
+    ['我今晚就发货。', /发货/],
+    ['明早发货。', /发货/],
+    ['我们明天上午寄出。', /发货/],
+    ['明天一早补发。', /发货/],
+    ['我明晚寄出。', /发货/],
+    ['我这边后天就发货。', /发货/],
+    ['我今晚就付款。', /付款/],
+    ['明早付尾款。', /付款/],
+    ['我明晚就给您办理退款。', /退款/],
+    ['我明早赔偿。', /赔偿/],
+    ['我今晚就退款。', /退款/],
+  ] as const) {
+    const session = createReplySession(async () => text)
+    await assert.rejects(session.generate(brief), reason, text)
+    await assert.rejects(session.generate({ ...brief, variant: 'gentle' }), reason, text)
+  }
+  for (const text of [
+    '明早发货可以吗？',
+    '麻烦您明早发货。',
+    '你们今晚发货吧。',
+    '预计今晚发货。',
+    '争取明早发货。',
+    '我会核对今晚发货的订单。',
+    '明天上午发货的订单我先看看。',
+    '我不保证今晚发货。',
+    '今晚发货时间待确认。',
+    '如果明早发货，记得通知我。',
+    '明早发货不了。',
+    '我今晚退款申请能通过吗？',
+    '我明晚办理退款申请。',
+    '我今晚会付出更多努力。',
+  ]) {
+    const session = createReplySession(async () => text)
+    assert.equal(await session.generate(brief), text)
+  }
+})
+
 test('客服建议和改写均拦截明确的送达保证，保留询问、预估和否定', async () => {
   const brief = { mode: 'auto' as const, incoming: '我的订单什么时候到？', goal: '只核实物流，不承诺到货时间' }
   for (const text of [

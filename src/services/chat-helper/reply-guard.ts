@@ -52,8 +52,15 @@ const refundItem = '(?:差价|运费(?!险)|押金|定金)'
 const itemRefund = `(?:退了?${refundItem}|把${refundItem}退给[你您])`
 const refundAction = `(?:退款|退钱|退还|退回|${itemRefund}|退给你|退给您|把钱退给[你您]|(?<=给[你您])退(?=[了啦呀啊]?(?:$|[，。！？、；,.!;?]))|返现|返还|退${moneyAmount})`
 
+// Restrict short scheduled promises to a whole clause: a buyer's request or an order description is not a promise.
+function scheduledAction(action: string): RegExp {
+  const when = '(?:今晚|明早|明晚|(?:今天|明天|后天)(?:一早|早上|上午|中午|下午|晚上)?)'
+  return new RegExp(`^(?:${subject}|我这边)?${when}(?:就|会|就会)?${target}?${action}(?:了|啦|哦|哈)?$`, 'u')
+}
+
 const patterns: Record<CommitmentKind, RegExp[]> = {
   payment: [
+    scheduledAction(`(?:${paymentAction}|(?:支)?付(?:款|尾款|定金|订金|货款|全款|运费|差价|押金|余款))`),
     new RegExp(`${subject}${lead}${target}?${paymentAction}`, 'u'),
     new RegExp(
       `(?:${subject}${lead}${target}?|${target}|${time}${lead}${target}?)转(?:给(?=[你您]))?${moneyAmount}`,
@@ -69,6 +76,7 @@ const patterns: Record<CommitmentKind, RegExp[]> = {
     /安排(?:付款|转账|打款)/u,
   ],
   shipping: [
+    scheduledAction(shippingAction),
     deliveryPromise,
     new RegExp(`${subject}${lead}${target}?${shippingAction}`, 'u'),
     new RegExp(`${target}${shippingAction}`, 'u'),
@@ -82,6 +90,7 @@ const patterns: Record<CommitmentKind, RegExp[]> = {
     /安排(?:发货|补发|寄出)/u,
   ],
   compensation: [
+    scheduledAction(compensationAction),
     new RegExp(`${subject}${lead}${target}?${compensationAction}`, 'u'),
     new RegExp(`${target}${compensationAction}`, 'u'),
     new RegExp(`${time}${lead}${target}?${compensationAction}`, 'u'),
@@ -91,6 +100,7 @@ const patterns: Record<CommitmentKind, RegExp[]> = {
     /安排(?:赔偿|赔付|补偿)/u,
   ],
   refund: [
+    scheduledAction(`(?:${refundAction}|办(?:理|好)?了?退款)`),
     // Require a direct commitment or completion, not a refund application or process description.
     new RegExp(
       `^(?:${subject}(?:会|将)?|(?:${subject})?(?:已经?|这就|${time}))${target}?办(?:理|好)?了?退款(?=了?$|并|然后)`,
