@@ -16,6 +16,11 @@ export interface ReviewedObservation extends Observation {
   distinctMessages: number
 }
 
+// Compare originals only for independence. Keep exact text for approval and citation checks.
+export function profileSourceKey(content: string): string {
+  return content.replace(/[\p{Bidi_Control}\u200B\u2060\uFEFF]/gu, '').trim()
+}
+
 // Verification establishes attribution, not the truth of a psychological conclusion.
 export function reviewObservations(
   scope: PersonScope,
@@ -34,8 +39,11 @@ export function reviewObservations(
     let invalid = false
     for (const citation of item.citations) {
       if (
-        !citation || citation.sessionId !== scope.sessionId || citation.speaker !== scope.speaker ||
-        typeof citation.quote !== 'string' || !Number.isSafeInteger(citation.messageId)
+        !citation ||
+        citation.sessionId !== scope.sessionId ||
+        citation.speaker !== scope.speaker ||
+        typeof citation.quote !== 'string' ||
+        !Number.isSafeInteger(citation.messageId)
       ) {
         invalid = true
         break
@@ -46,11 +54,14 @@ export function reviewObservations(
         break
       }
       // Validate every citation, including copies. Only full source texts count independently.
-      const original = evidence.message.content.trim()
+      const original = profileSourceKey(evidence.message.content)
       if (!originals.has(original)) {
         originals.add(original)
         matched.set(citation.messageId, {
-          sessionId: scope.sessionId, speaker: scope.speaker, messageId: citation.messageId, quote: citation.quote,
+          sessionId: scope.sessionId,
+          speaker: scope.speaker,
+          messageId: citation.messageId,
+          quote: citation.quote,
         })
       }
     }

@@ -1,15 +1,25 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { draftWithHistory, sharingSummary, observeSelected, hasIndependentSources, hasPrivateAnalysisContent } from './context-draft.ts'
+import {
+  draftWithHistory,
+  sharingSummary,
+  observeSelected,
+  hasIndependentSources,
+  hasPrivateAnalysisContent,
+} from './context-draft.ts'
 import { makeLocalPreview } from './preview.ts'
 
 const ids = { sessionId: 'hidden-session', otherId: 'hidden-peer', meId: 'hidden-owner' }
 const input = {
   ...ids,
   messages: ['不应进入请求', '先看清单', '知道了', '再核对配件'].map((content, i) => ({
-    sessionId: ids.sessionId, senderId: i % 2 ? ids.otherId : ids.meId, speaker: '同名',
-    timestamp: i + 1, messageId: i + 10, content,
+    sessionId: ids.sessionId,
+    senderId: i % 2 ? ids.otherId : ids.meId,
+    speaker: '同名',
+    timestamp: i + 1,
+    messageId: i + 10,
+    content,
   })),
 }
 const approved = makeLocalPreview(input).messages.slice(1)
@@ -20,21 +30,48 @@ const brief = { mode: 'auto', goal: '谈价', incoming: '还在吗' } as const
 test('draft includes only authorized rows, with neither real identifiers nor private limits', () => {
   const request = draftWithHistory(brief, signal, context)
   assert.doesNotMatch(request.user, /hidden-|不应进入请求|同名/)
-  assert.deepEqual(JSON.parse(request.user).history.map((x: { role: string }) => x.role), ['other', 'me', 'other'])
+  assert.deepEqual(
+    JSON.parse(request.user).history.map((x: { role: string }) => x.role),
+    ['other', 'me', 'other']
+  )
   assert.throws(() => draftWithHistory({ ...brief, limits: '清单' }, signal, context), /私密/)
 })
 
 test('profile request sends only counterpart text and maps temporary evidence numbers back to originals', async () => {
-  const result = await observeSelected(context, async ({ user }) => {
-    assert.doesNotMatch(user, /hidden-|不应进入请求|知道了|同名/)
-    assert.deepEqual(JSON.parse(user).messages.map((x: { messageId: number }) => x.messageId), [1, 2])
-    return JSON.stringify({ observations: [
-      { summary: '希望核对细节', citations: [{ messageId: 1, quote: '先看清单' }, { messageId: 2, quote: '再核对配件' }] },
-      { summary: '无依据', citations: [{ messageId: 1, quote: '一定成交' }, { messageId: 2, quote: '再核对配件' }] },
-    ] })
-  }, signal)
+  const result = await observeSelected(
+    context,
+    async ({ user }) => {
+      assert.doesNotMatch(user, /hidden-|不应进入请求|知道了|同名/)
+      assert.deepEqual(
+        JSON.parse(user).messages.map((x: { messageId: number }) => x.messageId),
+        [1, 2]
+      )
+      return JSON.stringify({
+        observations: [
+          {
+            summary: '希望核对细节',
+            citations: [
+              { messageId: 1, quote: '先看清单' },
+              { messageId: 2, quote: '再核对配件' },
+            ],
+          },
+          {
+            summary: '无依据',
+            citations: [
+              { messageId: 1, quote: '一定成交' },
+              { messageId: 2, quote: '再核对配件' },
+            ],
+          },
+        ],
+      })
+    },
+    signal
+  )
   assert.equal(result.length, 1)
-  assert.deepEqual(result[0].citations.map((x) => x.messageId), [11, 13])
+  assert.deepEqual(
+    result[0].citations.map((x) => x.messageId),
+    [11, 13]
+  )
 })
 
 test('转发不能凑足本人风格样本，数值比较仍是双方的原话', () => {
@@ -83,7 +120,11 @@ test('纯不可见消息不能凑足风格样本，但可见格式符原文仍�
     const preview = makeLocalPreview({ ...ids, messages })
     assert.equal(preview.style.status, 'insufficient', content)
     assert.equal(preview.messages.length, 5, content)
-    assert.equal(preview.messages.some((row) => row.content === content), false, content)
+    assert.equal(
+      preview.messages.some((row) => row.content === content),
+      false,
+      content
+    )
   }
 
   const visible = '\u200e明天见，👩‍💻'
@@ -119,10 +160,7 @@ test('quoted lines never become profile or style samples across line endings', (
 
 test('引用整行可用于已授权回复，但不会被当成对方本人的分析依据', async () => {
   const content = '> 第三人: 这段是他人的话\n我再看看'
-  const messages = [
-    ...input.messages,
-    { ...input.messages[1], messageId: 14, timestamp: 5, content },
-  ]
+  const messages = [...input.messages, { ...input.messages[1], messageId: 14, timestamp: 5, content }]
   const mixed = { ...input, messages }
   const chosen = makeLocalPreview(mixed).messages.slice(1)
   const selected = { ...context, input: mixed, consent: { ...ids, approved: chosen } }
@@ -131,23 +169,50 @@ test('引用整行可用于已授权回复，但不会被当成对方本人的�
   assert.equal(summary.analysis.count, 2)
   assert.equal(summary.analysis.characters, '先看清单再核对配件'.length)
   assert.equal(JSON.parse(draftWithHistory(brief, signal, selected).user).history.at(-1).content, content)
-  const result = await observeSelected(selected, async ({ user }) => {
-    assert.doesNotMatch(user, /第三人|他人的话|我再看看/)
-    assert.deepEqual(JSON.parse(user).messages.map((row: { messageId: number }) => row.messageId), [1, 2])
-    return JSON.stringify({ observations: [{
-      summary: '希望核对细节',
-      citations: [{ messageId: 1, quote: '先看清单' }, { messageId: 2, quote: '再核对配件' }],
-    }] })
-  }, signal)
-  assert.deepEqual(result[0].citations.map((item) => item.messageId), [11, 13])
+  const result = await observeSelected(
+    selected,
+    async ({ user }) => {
+      assert.doesNotMatch(user, /第三人|他人的话|我再看看/)
+      assert.deepEqual(
+        JSON.parse(user).messages.map((row: { messageId: number }) => row.messageId),
+        [1, 2]
+      )
+      return JSON.stringify({
+        observations: [
+          {
+            summary: '希望核对细节',
+            citations: [
+              { messageId: 1, quote: '先看清单' },
+              { messageId: 2, quote: '再核对配件' },
+            ],
+          },
+        ],
+      })
+    },
+    signal
+  )
+  assert.deepEqual(
+    result[0].citations.map((item) => item.messageId),
+    [11, 13]
+  )
   const pair = { ...selected, consent: { ...ids, approved: chosen.slice(-2) } }
   let calls = 0
-  await assert.rejects(observeSelected(pair, async () => { calls++; return '' }, signal), /两条/)
+  await assert.rejects(
+    observeSelected(
+      pair,
+      async () => {
+        calls++
+        return ''
+      },
+      signal
+    ),
+    /两条/
+  )
   assert.equal(calls, 0)
 })
 
 test('repeated counterpart text alone stays local without changing approved reply history', async () => {
-  const messages = ['先发清单', '  先发清单  ', '请补充清单里的数量'].map((content, i) => ({
+  const messages = ['先发清单', '  先发\u200b清单  ', '请补充清单里的数量'].map((content, i) => ({
     sessionId: ids.sessionId,
     messageId: i + 11,
     senderId: ids.otherId,
@@ -162,41 +227,73 @@ test('repeated counterpart text alone stays local without changing approved repl
   let calls = 0
   assert.equal(hasIndependentSources(approved), false)
   await assert.rejects(
-    observeSelected(repeated, async () => {
-      calls++
-      return ''
-    }, signal),
+    observeSelected(
+      repeated,
+      async () => {
+        calls++
+        return ''
+      },
+      signal
+    ),
     /两条内容不同/
   )
   assert.equal(calls, 0)
-  assert.equal(JSON.parse(draftWithHistory(brief, signal, repeated).user).history.length, 2)
+  const history = JSON.parse(draftWithHistory(brief, signal, repeated).user).history
+  assert.equal(history.length, 2)
+  assert.equal(history[1].content, messages[1].content)
   assert.equal(hasIndependentSources(rows), true)
   const selected = { ...repeated, consent: { ...ids, approved: rows } }
-  const result = await observeSelected(selected, async ({ user }) => {
-    const sent = JSON.parse(user).messages
-    assert.equal(sent.length, 3)
-    return JSON.stringify({
-      observations: [{
-        summary: '希望收到清单',
-        citations: [{ messageId: 2, quote: '清单' }, { messageId: 3, quote: '清单' }],
-      }],
-    })
-  }, signal)
-  assert.deepEqual(result[0].citations.map((entry) => entry.messageId), [12, 13])
+  const result = await observeSelected(
+    selected,
+    async ({ user }) => {
+      const sent = JSON.parse(user).messages
+      assert.equal(sent.length, 3)
+      return JSON.stringify({
+        observations: [
+          {
+            summary: '希望收到清单',
+            citations: [
+              { messageId: 2, quote: '清单' },
+              { messageId: 3, quote: '清单' },
+            ],
+          },
+        ],
+      })
+    },
+    signal
+  )
+  assert.deepEqual(
+    result[0].citations.map((entry) => entry.messageId),
+    [12, 13]
+  )
 })
 
 test('does not invoke the provider without sufficient explicitly selected source material', async () => {
   let calls = 0
   const insufficient = { ...context, consent: { ...ids, approved: approved.slice(0, 1) } }
-  await assert.rejects(observeSelected(insufficient, async () => { calls++; return '' }, signal), /两条/)
+  await assert.rejects(
+    observeSelected(
+      insufficient,
+      async () => {
+        calls++
+        return ''
+      },
+      signal
+    ),
+    /两条/
+  )
   assert.equal(calls, 0)
 })
 
 test('a long personal message cannot block analysis or enter the peer-only request', async () => {
   const scope = { sessionId: 'scope-only', meId: 'self', otherId: 'peer' }
   const messages = ['先看配件', '再确认时间', '本机内容'.repeat(3001)].map((content, index) => ({
-    sessionId: scope.sessionId, messageId: index + 1, timestamp: index + 1, content,
-    senderId: index === 2 ? 'self' : 'peer', speaker: '同名',
+    sessionId: scope.sessionId,
+    messageId: index + 1,
+    timestamp: index + 1,
+    content,
+    senderId: index === 2 ? 'self' : 'peer',
+    speaker: '同名',
   }))
   const selected = {
     input: { ...scope, messages },
@@ -206,21 +303,22 @@ test('a long personal message cannot block analysis or enter the peer-only reque
   const signal = new AbortController().signal
   assert.throws(() => draftWithHistory({ mode: 'auto', incoming: '行吗', goal: '' }, signal, selected))
   let shared = false
-  await observeSelected(selected, async (request) => {
-    assert.doesNotMatch(request.user, /本机内容/)
-    assert.match(request.user, /先看配件/)
-    assert.match(request.user, /再确认时间/)
-    shared = true
-    return JSON.stringify({ observations: [] })
-  }, signal)
+  await observeSelected(
+    selected,
+    async (request) => {
+      assert.doesNotMatch(request.user, /本机内容/)
+      assert.match(request.user, /先看配件/)
+      assert.match(request.user, /再确认时间/)
+      shared = true
+      return JSON.stringify({ observations: [] })
+    },
+    signal
+  )
   assert.equal(shared, true)
 })
 
 test('analysis warns only about private material that would reach the model', () => {
-  const rows = [
-    ...approved,
-    { role: 'other' as const, content: '> 第三人: 另一个报价\n收到' },
-  ]
+  const rows = [...approved, { role: 'other' as const, content: '> 第三人: 另一个报价\n收到' }]
   assert.equal(hasPrivateAnalysisContent(rows, '清单'), true)
   assert.equal(hasPrivateAnalysisContent(rows, '知道了'), false)
   assert.equal(hasPrivateAnalysisContent(rows, '另一个报价'), false)

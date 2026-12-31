@@ -24,7 +24,7 @@ test('counts distinct verified originals, not copies or necessarily distinct exc
   const other = { ...a, messageId: 6, quote: '清单' }
   const sources = [
     ...messages,
-    { ...scope, messageId: 5, content: `  ${a.quote}  ` },
+    { ...scope, messageId: 5, content: `  \u200e${a.quote}\u2060  ` },
     { ...scope, messageId: 6, content: '请补充清单里的数量' },
   ]
   const review = (citations: (typeof a)[]) => reviewObservations(scope, sources, [{ ...claim, citations }])
