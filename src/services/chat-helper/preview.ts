@@ -9,7 +9,7 @@ import { analyzeUserStyle } from './style'
 
 // Mixed messages stay intact for approved replies, but cannot establish authorship.
 const forwardedHeader =
-  /^(?:\[(?:合并转发|转发|引用|回复|聊天记录)\]|【(?:合并转发|转发|引用|回复|聊天记录)】|(?:引用|转发|合并转发)[:：])/u
+  /^(?:\[\s*(?:合并转发|转发|引用|回复|聊天记录)\s*\]|【\s*(?:合并转发|转发|引用|回复|聊天记录)\s*】|(?:引用|转发|合并转发)\s*[:：])/u
 
 export function hasInlineQuote(content: string): boolean {
   const lines = content.split(/[\r\n\v\f\u2028\u2029]/u)
