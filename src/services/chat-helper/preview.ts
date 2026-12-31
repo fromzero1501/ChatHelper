@@ -12,7 +12,7 @@ const forwardedHeader =
   /^(?:\[(?:合并转发|转发|引用|回复|聊天记录)\]|【(?:合并转发|转发|引用|回复|聊天记录)】|引用[:：])/u
 
 export function hasInlineQuote(content: string): boolean {
-  const lines = content.split(/[\r\n\u2028\u2029]/u)
+  const lines = content.split(/[\r\n\v\f\u2028\u2029]/u)
   for (const [index, line] of lines.entries()) {
     // Ignore invisible formatting only for attribution; keep the original message intact.
     const text = stripComparisonFormatting(line)
