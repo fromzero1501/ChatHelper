@@ -57,8 +57,10 @@ const refundAction = `(?:退款|退钱|退还|退回|${itemRefund}|退给你|退
 const period = '(?:一早|早上|上午|中午|下午|晚上)'
 const day = `(?:今晚|明早|明晚|(?:今天|明天|后天)${period}?)`
 const clock = '(?:[0-9一二两三四五六七八九十]{1,3}点半?)'
-const deadline = `(?:${day}|${period}|(?:本|下)?周[一二三四五六日天]${period}?)${clock}?(?:之|以)?前`
-const when = `(?:${day}|${deadline})`
+const calendar = `(?:${day}|${period}|(?:本|下)?周[一二三四五六日天]${period}?)`
+const deadline = `${calendar}${clock}?(?:之|以)?前`
+const digitalClock = '(?:[01]?[0-9]|2[0-3])时[0-5][0-9]分'
+const when = `(?:${day}|${deadline}|${calendar}?${digitalClock}(?:(?:之|以)?前)?)`
 
 function scheduledAction(action: string): RegExp {
   return new RegExp(`^(?:(?:${subject}|我这边)就?)?${when}(?:就|会|就会)?${target}?${action}(?:了|啦|哦|哈)?$`, 'u')
@@ -150,6 +152,8 @@ function splitClauses(text: string): Clause[] {
   const normalized = stripComparisonFormatting(text.normalize('NFKC'))
     .replace(/\u20E3/gu, '')
     .replace(/\r\n?|[\u2028\u2029]/gu, '\n')
+    // Preserve valid clock times before splitting on ordinary colons.
+    .replace(/(?<!\d)([01]?\d|2[0-3]):([0-5]\d)(?!\d)/gu, '$1时$2分')
     // Keep thousands separators inside monetary amounts from ending the clause.
     .replace(/(?<=\d),(?=\d{3}(?!\d))/gu, '')
   const result: Clause[] = []
