@@ -232,7 +232,7 @@ function isQuestion(clause: Clause): boolean {
 function isBlocked(clause: string, index: number, length: number): boolean {
   if (uncertainPattern.test(clause)) return true
   const prefix = clause.slice(0, index).replace(fillerPattern, '')
-  if (negationPattern.test(prefix) || /^(?:请|您|你)?先?别$/u.test(prefix)) return true
+  if (negationPattern.test(prefix) || /^(?:请|麻烦)?[您你]?(?:先|暂时)?别$/u.test(prefix)) return true
   return suffixNegationPattern.test(clause.slice(index + length))
 }
 
