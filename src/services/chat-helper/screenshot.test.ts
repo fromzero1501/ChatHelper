@@ -7,11 +7,19 @@ import {
   mergeScreenshotLines,
   recognizeScreenshot,
   splitTranscript,
+  isScreenshotLineText,
   transcribeLines,
 } from './screenshot.ts'
 import { parsePastedConversation } from './pasted-conversation.ts'
 
 const image = new File(['fixture'], 'test.png', { type: 'image/png' })
+
+test('only visible single-line text is ready for screenshot transcription', () => {
+  for (const text of ['', '  ', '\u200b\u2060', '第一句\u2028第二句']) {
+    assert.equal(isScreenshotLineText(text), false)
+  }
+  assert.equal(isScreenshotLineText(' 好\u200b的 '), true)
+})
 
 test('typed messages require an explicit speaker and preserve the transcribed text', () => {
   assert.throws(() => transcribeLines([{ side: '', text: '我：不猜' }]))

@@ -10,6 +10,7 @@ import {
   MAX_SCREENSHOT_CHARS,
   screenshotUsage,
   splitTranscript,
+  isScreenshotLineText,
   transcribeLines,
   type ScreenshotLine,
 } from '../../services/chat-helper/screenshot'
@@ -29,20 +30,24 @@ const bulkText = ref('')
 const hasInput = computed(() => bulkText.value.length > 0 || lines.value.some((line) => line.side || line.text.length))
 const lines = ref<ScreenshotLine[]>([])
 const replacement = ref<File>()
-const makePreview = () => createLocalScreenshot(URL, async (url) => {
-  const image = new Image()
-  image.src = url
-  await image.decode()
-  return { width: image.naturalWidth, height: image.naturalHeight }
-})
+const makePreview = () =>
+  createLocalScreenshot(URL, async (url) => {
+    const image = new Image()
+    image.src = url
+    await image.decode()
+    return { width: image.naturalWidth, height: image.naturalHeight }
+  })
 let local = makePreview()
 let pendingImage: ReturnType<typeof makePreview> | undefined
 let version = 0
 const usage = computed(() => screenshotUsage(lines.value))
-const ready = computed(() =>
-  !props.transcriptLocked &&
-  !bulkText.value.length && !usage.value.exceedsLimit && lines.value.length > 0 &&
-  lines.value.every((row) => row.side && row.text.trim()),
+const ready = computed(
+  () =>
+    !props.transcriptLocked &&
+    !bulkText.value.length &&
+    !usage.value.exceedsLimit &&
+    lines.value.length > 0 &&
+    lines.value.every((row) => row.side && isScreenshotLineText(row.text))
 )
 
 function clear() {
@@ -222,7 +227,11 @@ defineExpose({ paste, clear, hasInput })
 </script>
 
 <template>
-  <section aria-label="本机截图校对" class="space-y-2 rounded-lg border border-gray-200 p-3 dark:border-gray-700" @paste="paste">
+  <section
+    aria-label="本机截图校对"
+    class="space-y-2 rounded-lg border border-gray-200 p-3 dark:border-gray-700"
+    @paste="paste"
+  >
     <div tabindex="0" class="rounded-md focus-visible:outline-2 focus-visible:outline-primary-500">
       <label class="cursor-pointer font-medium text-primary-600 dark:text-primary-400">
         选择截图
@@ -230,19 +239,31 @@ defineExpose({ paste, clear, hasInput })
       </label>
       <span class="ml-2 text-xs">或点此按 Ctrl+V 粘贴图片</span>
     </div>
-    <p class="text-xs text-gray-500 dark:text-gray-400">图片仅在本机显示，不会发给模型。{{ detector ? '可在录入前使用本机识别。' : '当前环境不支持本机识别，请对照截图手动录入。' }}</p>
+    <p class="text-xs text-gray-500 dark:text-gray-400">
+      图片仅在本机显示，不会发给模型。{{
+        detector ? '可在录入前使用本机识别。' : '当前环境不支持本机识别，请对照截图手动录入。'
+      }}
+    </p>
     <p v-if="message" role="status">{{ message }}</p>
     <div v-if="replacement" role="alert" class="space-y-2 rounded-md border border-amber-400 p-2">
       <p>替换截图会清空本次尚未添加的校对文字。要保留文字，请先添加到下方。</p>
       <div class="flex flex-wrap gap-3">
-        <button type="button" class="font-medium text-primary-600 dark:text-primary-400" @click="replacement = undefined">保留当前截图</button>
+        <button
+          type="button"
+          class="font-medium text-primary-600 dark:text-primary-400"
+          @click="replacement = undefined"
+        >
+          保留当前截图
+        </button>
         <button type="button" @click="confirmReplacement">放弃校对并替换</button>
       </div>
     </div>
     <div v-if="preview || loading" class="space-y-2">
       <div class="flex items-center gap-3">
         <span v-if="loading" role="status">正在读取图片…</span>
-        <button v-else type="button" :aria-pressed="zoom" @click="zoom = !zoom">{{ zoom ? '适应宽度' : '原图大小' }}</button>
+        <button v-else type="button" :aria-pressed="zoom" @click="zoom = !zoom">
+          {{ zoom ? '适应宽度' : '原图大小' }}
+        </button>
         <button type="button" class="ml-auto" @click="clear">移除截图和未添加的文字</button>
       </div>
       <div v-if="preview" class="max-h-64 overflow-auto rounded-md" tabindex="0" aria-label="截图预览">
@@ -270,7 +291,9 @@ defineExpose({ paste, clear, hasInput })
         </p>
         <details class="rounded-md border p-2" :open="bulkText.length > 0 || undefined">
           <summary class="cursor-pointer text-sm">粘贴已提取的多行文字</summary>
-          <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">可用系统截图工具先提取文字。这里每行一条，不会猜测发言人。</p>
+          <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+            可用系统截图工具先提取文字。这里每行一条，不会猜测发言人。
+          </p>
           <textarea
             v-model="bulkText"
             aria-label="截图提取的文字"
@@ -279,7 +302,14 @@ defineExpose({ paste, clear, hasInput })
             class="mt-2 w-full rounded border bg-transparent p-2"
           />
           <div class="flex gap-3 text-xs">
-            <button type="button" class="text-primary-600 disabled:opacity-50" :disabled="recognizing || !bulkText.trim()" @click="pasteTranscript">按行添加到校对区</button>
+            <button
+              type="button"
+              class="text-primary-600 disabled:opacity-50"
+              :disabled="recognizing || !bulkText.trim()"
+              @click="pasteTranscript"
+            >
+              按行添加到校对区
+            </button>
             <button v-if="bulkText.length" type="button" @click="bulkText = ''">清空未添加的文字</button>
           </div>
         </details>
@@ -289,17 +319,47 @@ defineExpose({ paste, clear, hasInput })
             <option>我</option>
             <option>对方</option>
           </select>
-          <input v-model="line.text" :aria-label="`第 ${index + 1} 条原文`" placeholder="按截图填写一条原话" class="min-w-0 flex-1 rounded border bg-transparent px-2" />
+          <input
+            v-model="line.text"
+            :aria-label="`第 ${index + 1} 条原文`"
+            placeholder="按截图填写一条原话"
+            class="min-w-0 flex-1 rounded border bg-transparent px-2"
+          />
           <button type="button" :aria-label="`移除第 ${index + 1} 条`" @click="lines.splice(index, 1)">移除</button>
           <div v-if="lines.length > 1" class="flex w-full gap-3 text-xs text-primary-600 dark:text-primary-400">
-            <button type="button" :disabled="index === 0" class="disabled:opacity-40" :aria-label="`上移第 ${index + 1} 条`" @click="moveLine(index, -1)">上移</button>
-            <button type="button" :disabled="index === lines.length - 1" class="disabled:opacity-40" :aria-label="`下移第 ${index + 1} 条`" @click="moveLine(index, 1)">下移</button>
-            <button v-if="index > 0" type="button" :aria-label="`将第 ${index + 1} 条合并到上一条`" @click="joinPrevious(index)">合并到上一条</button>
+            <button
+              type="button"
+              :disabled="index === 0"
+              class="disabled:opacity-40"
+              :aria-label="`上移第 ${index + 1} 条`"
+              @click="moveLine(index, -1)"
+            >
+              上移
+            </button>
+            <button
+              type="button"
+              :disabled="index === lines.length - 1"
+              class="disabled:opacity-40"
+              :aria-label="`下移第 ${index + 1} 条`"
+              @click="moveLine(index, 1)"
+            >
+              下移
+            </button>
+            <button
+              v-if="index > 0"
+              type="button"
+              :aria-label="`将第 ${index + 1} 条合并到上一条`"
+              @click="joinPrevious(index)"
+            >
+              合并到上一条
+            </button>
           </div>
         </div>
         <div class="flex flex-wrap gap-3 text-primary-600 dark:text-primary-400">
           <button type="button" :disabled="usage.count >= MAX_SCREENSHOT_LINES" @click="addLine">再录一条</button>
-          <button type="button" class="disabled:opacity-50" :disabled="!ready" @click="append">添加到下方文字并移除截图</button>
+          <button type="button" class="disabled:opacity-50" :disabled="!ready" @click="append">
+            添加到下方文字并移除截图
+          </button>
         </div>
       </template>
     </div>

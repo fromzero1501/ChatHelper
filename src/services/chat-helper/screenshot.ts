@@ -6,6 +6,10 @@ export type ScreenshotLine = { text: string; side: '' | '我' | '对方' }
 export const MAX_SCREENSHOT_LINES = 100
 export const MAX_SCREENSHOT_CHARS = 12000
 
+export function isScreenshotLineText(text: string): boolean {
+  return isQuotableContent(text) && !/[\r\n\v\f\u2028\u2029]/u.test(text)
+}
+
 export function screenshotUsage(lines: readonly ScreenshotLine[]) {
   const characters = lines.reduce((sum, row) => sum + row.text.length, 0)
   const count = lines.length
@@ -20,7 +24,7 @@ export function transcribeLines(lines: readonly ScreenshotLine[]): string {
   return lines
     .map(({ side, text }) => {
       if (side !== '我' && side !== '对方') throw new Error('请逐行确认发言人。')
-      if (!isQuotableContent(text) || /[\r\n\v\f\u2028\u2029]/u.test(text)) throw new Error('每行只填写一条非空消息。')
+      if (!isScreenshotLineText(text)) throw new Error('每行只填写一条非空消息。')
       return `${side}：${text}`
     })
     .join('\n')
