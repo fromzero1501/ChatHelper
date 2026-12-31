@@ -27,7 +27,7 @@ test('screenshot additions respect the entire pasted conversation before replaci
   const prefix = '我：' + '甲'.repeat(MAX_PASTED_CHARS - '我：\n'.length - extra.length)
   assert.equal(appendPastedTranscript(prefix, extra).length, MAX_PASTED_CHARS)
   assert.throws(() => appendPastedTranscript(prefix + '甲', extra), { kind: 'too_long' })
-  for (const end of ['\r', '\n', '\r\n', '\u2028', '\u2029']) {
+  for (const end of ['\r', '\n', '\r\n', '\v', '\f', '\u2028', '\u2029']) {
     const current =
       Array(MAX_PASTED_LINES - 1)
         .fill('我：甲')
@@ -39,13 +39,15 @@ test('screenshot additions respect the entire pasted conversation before replaci
 })
 
 test('keeps speakers separate across pasted Unicode line and paragraph breaks', () => {
-  const text = '对方：合成甲\u2028我：仅本人字样\u2029\r\n对方：合成乙'
+  const text = '对方：合成甲\u2028我：仅本人字样\u2029\r\n对方：合成乙\v我：垂直换行\f对方：分页后'
   const input = parsePastedConversation(text, 'fixture')
   const rows = input.messages.map(({ messageId, senderId, content }) => [messageId, senderId, content])
   assert.deepEqual(rows, [
     [1, input.otherId, '合成甲'],
     [2, input.meId, '仅本人字样'],
     [4, input.otherId, '合成乙'],
+    [5, input.meId, '垂直换行'],
+    [6, input.otherId, '分页后'],
   ])
   try {
     parsePastedConversation('对方：合成甲\u2029未标注身份', 'fixture')

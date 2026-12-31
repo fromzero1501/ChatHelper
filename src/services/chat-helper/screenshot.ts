@@ -20,7 +20,7 @@ export function transcribeLines(lines: readonly ScreenshotLine[]): string {
   return lines
     .map(({ side, text }) => {
       if (side !== '我' && side !== '对方') throw new Error('请逐行确认发言人。')
-      if (!isQuotableContent(text) || /[\r\n\u2028\u2029]/u.test(text)) throw new Error('每行只填写一条非空消息。')
+      if (!isQuotableContent(text) || /[\r\n\v\f\u2028\u2029]/u.test(text)) throw new Error('每行只填写一条非空消息。')
       return `${side}：${text}`
     })
     .join('\n')
@@ -101,7 +101,7 @@ export function splitTranscript(blocks: readonly { rawValue: string }[]): Screen
   let length = 0
   for (const block of blocks) {
     if (typeof block?.rawValue !== 'string') throw new Error('Invalid detection result')
-    for (const text of block.rawValue.split(/\r\n|[\r\n\u2028\u2029]/u)) {
+    for (const text of block.rawValue.split(/\r\n|[\r\n\v\f\u2028\u2029]/u)) {
       if (!text.trim()) continue
       length += text.length
       if (result.length >= MAX_SCREENSHOT_LINES || length > MAX_SCREENSHOT_CHARS)

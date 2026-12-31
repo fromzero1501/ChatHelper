@@ -28,7 +28,7 @@ function checkedLines(text: string): string[] {
     throw new PastedConversationError('too_long', [], `Pasted conversation exceeds ${MAX_PASTED_CHARS} characters`)
   }
 
-  const lines = text.split(/\r\n|[\r\n\u2028\u2029]/u)
+  const lines = text.split(/\r\n|[\r\n\v\f\u2028\u2029]/u)
   if (lines.length > 1 && lines[lines.length - 1] === '') lines.pop()
   if (lines.length > MAX_PASTED_LINES) {
     throw new PastedConversationError('too_many_lines', [], `Pasted conversation exceeds ${MAX_PASTED_LINES} lines`)
@@ -38,7 +38,7 @@ function checkedLines(text: string): string[] {
 
 // A transcript may still be under correction. Check capacity without interpreting its speakers.
 export function appendPastedTranscript(current: string, transcript: string): string {
-  const separator = current && !/[\r\n\u2028\u2029]$/u.test(current) ? '\n' : ''
+  const separator = current && !/[\r\n\v\f\u2028\u2029]$/u.test(current) ? '\n' : ''
   const combined = current + separator + transcript
   checkedLines(combined)
   return combined

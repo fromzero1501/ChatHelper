@@ -15,7 +15,9 @@ const image = new File(['fixture'], 'test.png', { type: 'image/png' })
 
 test('typed messages require an explicit speaker and preserve the transcribed text', () => {
   assert.throws(() => transcribeLines([{ side: '', text: '我：不猜' }]))
-  assert.throws(() => transcribeLines([{ side: '我', text: '一条\n对方：另一条' }]))
+  for (const end of ['\n', '\v', '\f', '\u2028', '\u2029']) {
+    assert.throws(() => transcribeLines([{ side: '我', text: `一条${end}对方：另一条` }]))
+  }
   assert.throws(() => transcribeLines([{ side: '对方', text: '\u200b\u2060' }]))
   assert.throws(() => transcribeLines([{ side: '对方', text: ' ' }]))
   const text = transcribeLines([
@@ -103,10 +105,10 @@ test('manual edits respect both screenshot limits without losing corrections', (
 })
 
 test('pasted recognition preserves spacing and treats speaker-like text as unassigned', () => {
-  const lines = splitTranscript([{ rawValue: ' 我：清单  \r\n\r\n对方：确认\u2028价格：另谈' }])
+  const lines = splitTranscript([{ rawValue: ' 我：清单  \r\n\r\n对方：确认\u2028价格：另谈\v我：明天\f对方：好' }])
   assert.deepEqual(
     lines.map((row) => row.text),
-    [' 我：清单  ', '对方：确认', '价格：另谈']
+    [' 我：清单  ', '对方：确认', '价格：另谈', '我：明天', '对方：好']
   )
   assert.ok(lines.every((row) => row.side === ''))
   assert.throws(() => transcribeLines(lines))
