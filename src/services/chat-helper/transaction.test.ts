@@ -138,6 +138,14 @@ test('fees, unit prices and different currencies must not receive a total-price 
     '这是80元，每件另付',
     '￥.99元',
     '先付80元，余款另议',
+    '80块钱/件',
+    '80元钱 / 小时',
+    '报价80元人民币／公斤',
+    '80元\u200B/人',
+    '80元⁄件',
+    '80元∕袋',
+    '−80元',
+    '报价80元台币',
     '80元 / 件',
     '一共80元，另收包装费',
     '80元人民币，邮费另算',
@@ -182,6 +190,8 @@ test('fees, unit prices and different currencies must not receive a total-price 
   assert.equal(reviewDraftPrice('价格是1.2万元。', 'buy', '12000'), 'amount_in_range')
   assert.equal(reviewDraftPrice('80元整，五点来取', 'buy', '80'), 'amount_in_range')
   assert.equal(reviewDraftPrice('80.50元', 'buy', '80'), 'above_max')
+  assert.equal(reviewDraftPrice('总价80元人民币', 'sell', '90'), 'below_floor')
+  assert.equal(reviewDraftPrice('一共80块钱，包邮', 'buy', '90'), 'amount_in_range')
   assert.equal(reviewDraftPrice('80元包邮', 'buy', '90'), 'amount_in_range')
   for (const draft of ['一共80元', '一口价80元', '统一报价80元', '80元一口价', '总价80元，可以吗？']) {
     assert.equal(reviewDraftPrice(draft, 'buy', '90'), 'amount_in_range', draft)
