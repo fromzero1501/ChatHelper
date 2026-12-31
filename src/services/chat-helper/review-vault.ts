@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { isQuotableContent } from './history.ts'
 import type { Observation } from './profile'
 import type { ReviewDecision } from './profile-review'
 import type { ProfileTarget } from './profile-session'
@@ -10,9 +11,7 @@ export type ReviewVaultTarget = ProfileTarget & {
 export type ReviewVaultStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 
 /** Only the user's explicit review action is stored; source text, identifiers, quotes, and model summaries are not. */
-export type StoredReviewDecision =
-  | { action: 'reject' }
-  | { action: 'correct'; correction: string }
+export type StoredReviewDecision = { action: 'reject' } | { action: 'correct'; correction: string }
 
 export interface ReviewVault {
   /** Callers must ask for confirmation in the UI before saving explicit handwritten correction text. */
@@ -101,11 +100,7 @@ function scopeOf(target: ReviewVaultTarget): Scope {
 }
 
 // Canonicalize only the supporting citations, never the model-generated summary.
-function evidenceLines(
-  scope: Scope,
-  observation: Observation,
-  originals?: ReadonlyMap<number, string>
-): string[] {
+function evidenceLines(scope: Scope, observation: Observation, originals?: ReadonlyMap<number, string>): string[] {
   if (!observation || typeof observation.summary !== 'string' || !observation.summary.trim()) {
     throw new Error('observation.summary is required')
   }
@@ -156,7 +151,7 @@ function saveSnapshot(target: ReviewVaultTarget, decision: ReviewDecision) {
   if (decision.action !== 'reject' && decision.action !== 'correct') throw new Error('invalid review action')
   const payload = payloadFor(scope, evidenceLines(scope, decision.observation, target.originals))
   if (decision.action === 'reject') return { payload, raw: JSON.stringify({ v: 1, action: 'reject' }) }
-  if (typeof decision.correction !== 'string' || !decision.correction.trim()) {
+  if (!isQuotableContent(decision.correction)) {
     throw new Error('correction is required for a correction decision')
   }
   return {

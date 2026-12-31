@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import test from 'node:test'
+import * as history from '../../services/chat-helper/history.ts'
 import { runInNewContext } from 'node:vm'
 
 const load = createRequire(import.meta.url)
@@ -31,6 +32,10 @@ function mountHistory(services: Record<string, unknown> = {}, storage?: object) 
   let discard = false
   let prompts = 0
   const modules: Record<string, unknown> = {
+    './HistoryScopePicker.vue': { default: { name: 'HistoryScopePicker' } },
+    './HistoryPreview.vue': { default: { name: 'HistoryPreview' } },
+    './LocalScreenshot.vue': { default: { name: 'LocalScreenshot' } },
+    '../../services/chat-helper/history': history,
     ...services,
     vue: { ...vue, onBeforeUnmount: () => {}, withDirectives: (node: unknown) => node },
     'vue-i18n': { useI18n: () => ({ t: (key: string) => key }) },
@@ -71,15 +76,17 @@ function mountHistory(services: Record<string, unknown> = {}, storage?: object) 
   const props = vue.reactive({ sessionId: 'fixture', limits: '' })
   let exposed: Record<string, unknown> = {}
   const component = evaluate(script.content).default
-  const state = vue.proxyRefs(component.setup(props, {
-    expose: (value: Record<string, unknown>) => {
-      exposed = value
-    },
-    emit: (event: string) => events.push(event),
-  }))
+  const state = vue.proxyRefs(
+    component.setup(props, {
+      expose: (value: Record<string, unknown>) => {
+        exposed = value
+      },
+      emit: (event: string) => events.push(event),
+    })
+  )
   const render = evaluate(template.code).render
   function control(match: (node: any) => boolean) {
-    const nodes = [render({}, [], props, state, {}, {})]
+    const nodes = [render({ $t: (key: string) => key }, [], props, state, {}, {})]
     for (const node of nodes) {
       if (!node || typeof node !== 'object') continue
       if (match(node)) return node.props
@@ -208,8 +215,20 @@ test('主动收起可取消，确认后才关闭；更换会话必须直接清�
   assert.deepEqual(errors, [])
   const app = compileScript(descriptor, { id: 'conversation-assist' })
   let resets = 0
-  const session = { reset: () => { resets++ } }
+  const session = {
+    reset: () => {
+      resets++
+    },
+  }
   const props = vue.reactive({ sessionId: 'first' })
+  let deactivate!: () => void
+  panel.modules.vue = {
+    ...vue,
+    onBeforeUnmount: () => {},
+    onDeactivated: (close: () => void) => {
+      deactivate = close
+    },
+  }
   panel.modules['../../services/chat-helper/reply'] = { createReplySession: () => session }
   const component = panel.evaluate(app.content).default
   const state = vue.proxyRefs(component.setup(props, { expose: () => {}, emit: () => {} }))
@@ -238,6 +257,13 @@ test('主动收起可取消，确认后才关闭；更换会话必须直接清�
   state.toggle()
   assert.equal(state.open, false)
   assert.equal(panel.counts().prompts, 2)
+  state.toggle()
+  state.limits = '临时约束'
+  const previous = resets
+  deactivate()
+  assert.equal(state.open, false)
+  assert.equal(state.limits, '')
+  assert.ok(resets > previous)
 })
 
 test('撤回选中的原话只保留改写过的手写文字，不保留证据或重复草稿', async () => {
@@ -270,7 +296,7 @@ test('撤回选中的原话只保留改写过的手写文字，不保留证据�
 })
 
 async function preparePastedCorrection() {
-  const { state, click, storageReads } = mountHistory({
+  const { state, click, control, storageReads } = mountHistory({
     '../../services/chat-helper/pasted-conversation': await import('../../services/chat-helper/pasted-conversation.ts'),
     '../../services/chat-helper/history': await import('../../services/chat-helper/history.ts'),
     '../../services/chat-helper/context-draft': await import('../../services/chat-helper/context-draft.ts'),
@@ -294,8 +320,29 @@ async function preparePastedCorrection() {
     })),
   }
   state.observations = [{ editing: true, draft: '本次更正', decision: null, observation }]
-  return { state, click, storageReads, messages, observation, row: state.observations[0] }
+  return { state, click, control, storageReads, messages, observation, row: state.observations[0] }
 }
+
+test('纯不可见字符不能覆盖本次手写更正，也不产生空白临时草稿', async () => {
+  const { state, row, control, storageReads } = await preparePastedCorrection()
+  row.decision = { action: 'correct', correction: '上次更正' }
+  control((node) => node.type === 'button' && node.children?.trim?.() === 'common.cancel').onClick({})
+  assert.equal(row.editing, false)
+  assert.equal(row.draft, '')
+  control((node) => node.type === 'button' && node.children?.trim?.() === 'writeCorrection').onClick({})
+  assert.equal(row.editing, true)
+  assert.equal(row.draft, '上次更正')
+  const apply = () => control((node) => node.type === 'button' && node.children?.trim?.() === 'applyOnce')
+  assert.equal(apply().disabled, false)
+  row.draft = '\u200b\u2060\uFE0F'
+  assert.equal(apply().disabled, true)
+  await state.review(row, { action: 'correct', correction: row.draft })
+  assert.equal(row.decision.correction, '上次更正')
+  assert.equal(row.editing, true)
+  state.revokeSharing()
+  assert.equal(state.detachedDrafts.length, 0)
+  assert.equal(storageReads(), 0)
+})
 
 test('粘贴更正只在当前预览生效，不读取本机纠错库，清除背景后不复用', async () => {
   const { state, click, storageReads, observation, row } = await preparePastedCorrection()
@@ -499,10 +546,12 @@ test('放弃本机重试后不读取旧记录、不显示过期推测，保留�
   state.otherId = scope.otherId
   state.snapshot = snapshot
   state.ids = ids
-  await vault.createReviewVault(storage).save(
-    { ...scope, originals },
-    { ...profile.profileScope(scope), observation, action: 'correct', correction: '先确认清单' }
-  )
+  await vault
+    .createReviewVault(storage)
+    .save(
+      { ...scope, originals },
+      { ...profile.profileScope(scope), observation, action: 'correct', correction: '先确认清单' }
+    )
   const saved = [...data]
   assert.equal(saved.length, 1)
   state.pendingReviews = [observation]
@@ -571,7 +620,7 @@ test('原文已核对但更正尚未写入时撤回，保留原决定和未保�
 })
 
 test('原话核对失败后不能复用待重试的观察，也不查询本机更正', async () => {
-  const { scope, selection, snapshot, profile, ids, observation } = await sessionReviewObservation()
+  const { scope, snapshot, profile, ids, observation } = await sessionReviewObservation()
   const vault = await import('../../services/chat-helper/review-vault.ts')
   let checks = 0
   let reads = 0

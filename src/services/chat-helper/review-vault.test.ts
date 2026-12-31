@@ -3,7 +3,13 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { Observation } from './profile'
 import type { ReviewDecision } from './profile-review'
-import { createReviewVault, loadStoredReviews, revokeStoredReview, type ReviewVaultStorage, type ReviewVaultTarget } from './review-vault.ts'
+import {
+  createReviewVault,
+  loadStoredReviews,
+  revokeStoredReview,
+  type ReviewVaultStorage,
+  type ReviewVaultTarget,
+} from './review-vault.ts'
 
 function memoryStorage() {
   const data = new Map<string, string>()
@@ -93,7 +99,9 @@ test('undo reveals only the matching older review and never removes a newer corr
   assert.equal(await vault.load(current, observation), null)
   await vault.save(current, decisionFor(target, 'correct', '保留当前更正'))
   const remove = storage.removeItem
-  storage.removeItem = () => { throw new Error('Storage unavailable') }
+  storage.removeItem = () => {
+    throw new Error('Storage unavailable')
+  }
   await assert.rejects(undo('legacy'))
   assert.equal(data.size, 2)
   storage.removeItem = remove
@@ -157,6 +165,15 @@ test('same excerpts in edited messages never inherit decisions for different ori
   await assert.rejects(vault.save(edited, decisionFor(target, 'reject')))
   assert.equal(data.size, 2)
   assert.doesNotMatch(JSON.stringify([...data]), /核实|先发清单|付款|偏好/)
+})
+
+test('an invisible correction cannot overwrite an existing handwritten decision', async () => {
+  const store = memoryStorage()
+  const vault = createReviewVault(store.storage)
+  const original = '保留原来的更正 👩‍💻'
+  await vault.save(target, decisionFor(target, 'correct', original))
+  await assert.rejects(vault.save(target, decisionFor(target, 'correct', '\u200b\uFE0F')), /correction/)
+  assert.deepEqual(await vault.load(target, observationFor(target)), { action: 'correct', correction: original })
 })
 
 test('stores only a digest key and explicit correction, isolated by session and both stable ids', async () => {
@@ -231,9 +248,15 @@ test('rejects malformed scopes, decisions, and observations without writing', as
     ['blank correction', { ...base, correction: '   ' }],
     ['blank summary', { ...base, observation: { ...base.observation, summary: ' ' } }],
     ['one citation', { ...base, observation: { ...base.observation, citations: [first] } }],
-    ['duplicate cited message', { ...base, observation: { ...base.observation, citations: [first, { ...second, messageId: first.messageId }] } }],
+    [
+      'duplicate cited message',
+      { ...base, observation: { ...base.observation, citations: [first, { ...second, messageId: first.messageId }] } },
+    ],
     ['blank quote', { ...base, observation: { ...base.observation, citations: [first, { ...second, quote: ' ' }] } }],
-    ['citation for another speaker', { ...base, observation: { ...base.observation, citations: [first, { ...second, speaker: 'number:3' }] } }],
+    [
+      'citation for another speaker',
+      { ...base, observation: { ...base.observation, citations: [first, { ...second, speaker: 'number:3' }] } },
+    ],
   ]
   for (const [label, decision] of malformed) {
     await assert.rejects(vault.save(target, decision), Error, label)
@@ -285,7 +308,10 @@ test('rejects corrupt stored records and keeps other records readable', async ()
     })
     assert.equal(store.data.get(key), raw)
   }
-  assert.deepEqual(store.calls, corrupt.map(() => `get:${key}`))
+  assert.deepEqual(
+    store.calls,
+    corrupt.map(() => `get:${key}`)
+  )
   store.data.set(key, original)
   assert.deepEqual(await vault.load(target, observation), {
     action: 'correct',
