@@ -558,13 +558,60 @@ test('客服建议和改写均拦截明确的送达保证，保留询问、预�
   }
 })
 
+test('blocks direct money transfers but not requests, questions or transfer receipts', async () => {
+  const input = { mode: 'auto' as const, incoming: '进展怎么样了？', goal: '核实订单' }
+  for (const text of [
+    '我今天会给你转钱。',
+    '我明天转钱给您。',
+    '我今晚给你转钱。',
+    '我已经给你转钱了。',
+    '我会转钱给你并退款。',
+  ]) {
+    await assert.rejects(createReplySession(async () => text).generate(input), /付款.*拦截/, text)
+  }
+  for (const text of [
+    '我今天不会给您转钱。',
+    '请明天转钱给我。',
+    '对方说已经转钱了。',
+    '我给你转钱的截图。',
+    '我明天转钱给您可以吗？',
+    '如果我今天给您转钱，请注意查收。',
+  ]) {
+    assert.equal(await createReplySession(async () => text).generate(input), text)
+  }
+})
+
 test('口语退款承诺不能成为可复制的建议，询问和退让仍可正常生成', async () => {
   const input = { mode: 'service' as const, incoming: '进展怎么样了？', goal: '核对情况', limits: '' }
-  for (const text of ['好的，我马上给您退。', '我把钱退给您。', '我给你退。', '我马上把钱退给你。']) {
+  for (const text of [
+    '好的，我马上给您退。',
+    '我把钱退给您。',
+    '我给你退。',
+    '我马上把钱退给你。',
+    '我马上把款退给您。',
+    '我今天把款退给您并补发。',
+    '我今天把货款退给您。',
+    '我会按原路退回货款。',
+    '货款已原路退回。',
+    '我这边会把钱原路退回。',
+    '我已经把货款按原路退回了。',
+  ]) {
     const session = createReplySession(async () => text)
     await assert.rejects(session.generate(input), /退款.*拦截/)
   }
-  for (const text of ['我退一步。', '我给您退20元可以吗？', '我给您退一步。', '我可以把钱退给您吗？']) {
+  for (const text of [
+    '我退一步。',
+    '我给您退20元可以吗？',
+    '我给您退一步。',
+    '我可以把钱退给您吗？',
+    '我会把包裹原路退回。',
+    '请把货款退给我。',
+    '退款会原路退回吗？',
+    '我会帮您申请原路退款。',
+    '我帮您核对原路退款的进度。',
+    '我不会把钱退给你。',
+    '我会按原路退回包裹。',
+  ]) {
     const session = createReplySession(async () => text)
     assert.equal(await session.generate(input), text)
   }

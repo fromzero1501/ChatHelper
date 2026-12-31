@@ -70,9 +70,13 @@ function scheduledAction(action: string): RegExp {
   return new RegExp(`^${start}${when}(?:就|会|就会)?${target}?${action}(?:了|啦|哦|哈)?$`, 'u')
 }
 
+// Require the speaker's own action, not a request to the other party or a description of a receipt.
+const moneyPromise = `^(?:我这边|${subject})(?:会在|将在|在)?${when}?${lead}${target}?`
+
 const patterns: Record<CommitmentKind, RegExp[]> = {
   payment: [
     scheduledAction(paymentStatus),
+    new RegExp(`${moneyPromise}转钱(?:给[你您])?了?(?=$|并|然后)`, 'u'),
     new RegExp(`${subject}${lead}${target}?${paymentAction}`, 'u'),
     new RegExp(
       `(?:${subject}${lead}${target}?|${target}|${time}${lead}${target}?)转(?:给(?=[你您]))?${moneyAmount}`,
@@ -114,6 +118,12 @@ const patterns: Record<CommitmentKind, RegExp[]> = {
   refund: [
     scheduledAction(`(?:${refundAction}|办(?:理|好)?了?退款)`),
     // Require a direct commitment or completion, not a refund application or process description.
+    new RegExp(
+      moneyPromise +
+        '(?:把(?:钱|款|货款|款项)(?:按?原路)?退(?:给[你您]|(?:回去?|还)(?:给[你您])?)|按?原路退(?:回|还)(?:货款|款项))了?(?=$|并|然后)',
+      'u'
+    ),
+    /^(?:这笔)?(?:货款|款项|钱|款)已经?按?原路退(?:回|还)了?$/u,
     new RegExp(
       `^(?:${subject}(?:会|将)?|(?:${subject})?(?:已经?|这就|${time}))${target}?办(?:理|好)?了?退款(?=了?$|并|然后)`,
       'u'
