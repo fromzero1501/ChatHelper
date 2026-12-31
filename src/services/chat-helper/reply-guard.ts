@@ -187,7 +187,7 @@ function splitClauses(text: string): Clause[] {
       .flatMap((part) =>
         /^(?:如果|假如|假设|要是|若|假使)/u.test(part)
           ? [part]
-          : part.split(/(?=[你您]还有(?:别的|其[他它]的?|什么)?(?:问题|疑问)吗)/u)
+          : part.split(/(?=[你您]还(?:有(?:别的|其[他它]的?|什么)?(?:问题|疑问)|需要(?:别的|其[他它]的?)?帮助)吗)/u)
       )
     for (const [i, part] of parts.entries()) {
       if (part) result.push({ body: part, delimiter: i === parts.length - 1 ? (match[2] ?? '') : '' })
