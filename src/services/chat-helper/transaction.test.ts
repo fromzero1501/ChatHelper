@@ -101,6 +101,25 @@ test('model-facing context never exposes private limit amounts', () => {
   assert.equal(serialized.includes('9000'), false)
 })
 
+test('数量报价、优惠金额和价格边界不作为成交总价提示买卖双方', () => {
+  for (const text of [
+    '两条80元',
+    '80元两条',
+    '两天80元',
+    '80元一kg',
+    '可以给您优惠1000元',
+    '立减1000元',
+    '1000元优惠券',
+    '80元打底',
+    '80元最低',
+  ]) {
+    assert.equal(reviewDraftPrice(text, 'buy', '100'), 'manual_review', text)
+    assert.equal(reviewDraftPrice(text, 'sell', '1500'), 'manual_review', text)
+  }
+  assert.equal(reviewDraftPrice('优惠价1000元', 'buy', '100'), 'above_max')
+  assert.equal(reviewDraftPrice('优惠价1000元', 'sell', '1500'), 'below_floor')
+})
+
 test('only one explicit yuan total can receive a local amount comparison', () => {
   assert.equal(reviewDraftPrice('报价１２，０００元。', 'buy', '11999'), 'above_max')
   assert.equal(reviewDraftPrice('价格是1.2万元。', 'sell', '12001'), 'below_floor')

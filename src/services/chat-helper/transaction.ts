@@ -176,10 +176,17 @@ export function reviewDraftPrice(draft: string, side: 'buy' | 'sell' | '', limit
   ) {
     return 'manual_review'
   }
+  // A discount is not the price after discount (优惠价 or 优惠后).
+  if (
+    /(?:优惠|立减|便宜|节省|省)(?:了|:)?(?:人民币|¥)?\d/u.test(qualifiers) ||
+    /\d万?(?:元|块|圆)(?:钱|人民币)?的?优惠券/u.test(qualifiers)
+  ) {
+    return 'manual_review'
+  }
   // A cap, floor or estimate is not an agreed total. Match qualifiers adjacent to the amount.
   if (
     /(?:高于|低于|(?:最[高低](?:报价|价)?|保底|底价|上限|下限|封顶)(?:为|是|:)?)(?:人民币|¥)?\d/u.test(qualifiers) ||
-    /\d万?(?:元|块|圆)(?:钱|人民币)?(?:上下(?!班)|以内|出头|不等|封顶)/u.test(qualifiers)
+    /\d万?(?:元|块|圆)(?:钱|人民币)?(?:上下(?!班)|以内|出头|不等|封顶|打底|底价|保底|最[高低])/u.test(qualifiers)
   ) {
     return 'manual_review'
   }
@@ -192,7 +199,7 @@ export function reviewDraftPrice(draft: string, side: 'buy' | 'sell' | '', limit
     return 'manual_review'
   }
   if (
-    /[零〇一二三四五六七八九十百千万亿两半几数]+(?:件|盒|套|份|箱|包|捆|台|个|瓶|袋|斤|公斤|千克|公里|小时|分钟|平方米|立方米)/u.test(
+    /[零〇一二三四五六七八九十百千万亿两半几数]+(?:件|盒|套|份|箱|包|捆|台|个|瓶|袋|条|天|位|杯|吨|张|只|斤|公斤|千克|kg\b|公里|小时|分钟|平方米|立方米)/iu.test(
       qualifiers
     )
   ) {
