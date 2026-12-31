@@ -145,6 +145,24 @@ test('compares a total, not a price bound or approximation', () => {
   assert.equal(reviewDraftPrice('总价80元，明天见', 'sell', '90'), 'below_floor')
 })
 
+test('split payments and per-person amounts are not single totals', () => {
+  for (const draft of [
+    '分两笔，各80元',
+    '分笔支付80元',
+    '分两次付80元',
+    '两笔各80元',
+    '双方各付80元',
+    '甲乙各自支付人民币80',
+    '分 三 笔结算，单笔80元',
+    '两人各 ８０ 元',
+  ]) {
+    assert.equal(reviewDraftPrice(draft, 'buy', '100'), 'manual_review', draft)
+    assert.equal(reviewDraftPrice(draft, 'sell', '100'), 'manual_review', draft)
+  }
+  assert.equal(reviewDraftPrice('各位，合计80元', 'buy', '100'), 'amount_in_range')
+  assert.equal(reviewDraftPrice('这笔报价80元', 'sell', '100'), 'below_floor')
+})
+
 test('fees, unit prices and different currencies must not receive a total-price verdict', () => {
   const ambiguous = [
     '退款80元，另付二十元',

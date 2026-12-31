@@ -168,6 +168,13 @@ export function reviewDraftPrice(draft: string, side: 'buy' | 'sell' | '', limit
     )
   )
     return 'manual_review'
+  // A single figure can describe one installment or one person’s share.
+  if (
+    /分[两二三四五六七八九十几数]*(?:笔|次|批|期)|[两二三四五六七八九十几数]+笔/u.test(qualifiers) ||
+    /各自?(?:支付|付款|付|出|收|承担|转账|转)?(?:人民币|¥)?\d/u.test(qualifiers)
+  ) {
+    return 'manual_review'
+  }
   // A cap, floor or estimate is not an agreed total. Match qualifiers adjacent to the amount.
   if (
     /(?:高于|低于)(?:人民币|¥)?\d/u.test(qualifiers) ||
