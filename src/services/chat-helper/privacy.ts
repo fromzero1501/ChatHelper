@@ -20,12 +20,28 @@ function normalizePrices(text: string): string {
   )
 }
 
+// Only absorb an unambiguous unit line. Otherwise the number and the next note
+// must still be checked independently, even when the combined price is plausible.
+function privateLines(text: string): string[] {
+  return normalizeForComparison(text)
+    .replace(
+      /(\d)\s+万(?=(?:元|块钱?|圆)?(?:整|左右|以内|以上|以下|上下)?[ \t]*(?:$|[\r\n\v\f\u2028\u2029,。;、!?]))/gu,
+      '$1万'
+    )
+    .split(/\r\n|[\r\n\v\f\u2028\u2029]/u)
+}
+
 function amounts(text: string): string[] {
   // Expand explicit 万 prices before extracting numbers, not in the original message.
-  const normalized = normalizePrices(text).replace(/(?<![\d.])\d+(?:\.\d+)?[ \t]*万/gu, (price) => {
-    const parsed = parseAmount(price)
-    return parsed.ok ? parsed.amount.normalized : price
-  })
+  // A wrapped 万 may precede free-form price terms. Exclude common new clauses
+  // and nouns, but keep unit prices like 万一件 and 万一台.
+  const normalized = normalizePrices(text).replace(
+    /(?<![\d.])\d+(?:\.\d+)?(?:[ \t]*万|\s+万(?!一(?![个件台套箱盒天月年辆]|口价)|能胶|里|事|分感谢|不得已|达|花筒|年历))/gu,
+    (price) => {
+      const parsed = parseAmount(price)
+      return parsed.ok ? parsed.amount.normalized : price
+    }
+  )
   const listed = normalized.match(/\d+(?:\.\d+)?/gu) ?? []
   if (listed.length < 2) return listed
 
@@ -47,7 +63,7 @@ export function overlapsPrivate(text: string, limits: string): boolean {
   if (!limits.trim()) return false
   const output = fold(text)
   if (!output) return false
-  const lines = limits.split(/\r\n|[\r\n\u2028\u2029]/u)
+  const lines = privateLines(limits)
   for (const part of lines.flatMap((line) => normalizePrices(line).split(/[,。;、!?]/u))) {
     const literal = part
       .trim()

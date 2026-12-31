@@ -34,6 +34,26 @@ test('keeps keycap prices and separately punctuated private instructions local',
 test('checks equivalent yuan and 万 amounts without treating the mantissa as a separate price', async () => {
   for (const [limits, text] of [
     ['最高12000元', '可以谈到1.2万吗？'],
+    ['最高12000元', '可以谈到1.2\n万吗？'],
+    ['最高12000元', '报价１．２ \r\n 万元'],
+    ['底价0.86\u2028万元', '考虑8,600元吗？'],
+    ['最高12000元', '报价1.2\u2029万'],
+    ['上限1.25\n万能胶', '报价1.25元'],
+    ['上限1.25\n万能胶', '先核对万能胶的规格'],
+    ['成本1.25\n万一对方还价不要让步', '报价1.25元'],
+    ['成本1.25\n万左右', '报价12500元'],
+    ['最高12500元', '报价1.25万一件'],
+    ['最高12500元', '报价1.25\n万一台'],
+    ['最高12500元', '报价1.25\n万可以吗？'],
+    ['最高12500元', '报价1.25\n万包邮'],
+    ['最高8600元', '报价0.86\n万再加运费'],
+    ['最高8600元', '报价0.86\n万能接受吗？'],
+    ['最高8600元', '报价0.86\n万一辆'],
+    ['最高0.86\n万含税', '报价8600元'],
+    ['最高0.86\n万年历', '万年历'],
+    ['上限1.25\n万达广场见', '万达广场见'],
+    ['最高1.25\n万元\n不要透露急用', '确实急用'],
+    ['最高1.25\n万元\n不要透露急用', '报价12500元'],
     ['预算12,500.00元', '报价１．２５ 万元'],
     ['底价0.86万', '考虑8,600元吗？'],
     ['成本0.85675万元', '报价8567.50元'],
@@ -47,9 +67,21 @@ test('checks equivalent yuan and 万 amounts without treating the mantissa as a 
     assert.equal(requests, 0)
     await assert.rejects(session.generate({ ...input, limits }), /私密/)
   }
+  for (const [limits, text] of [
+    ['最高12500元', '报价1.25\n万能胶另算'],
+    // Use 0.86: unlike 1.25 in 12500, its folded digits are not a substring of 8600.
+    ['最高0.86\n万能胶另算', '报价8600元'],
+    ['最高0.86\n万达广场见', '报价8600元'],
+    ['最高12500元', '报价1.25\n万一不同意再说'],
+  ]) {
+    const session = createReplySession(async () => text)
+    assert.equal(await session.generate({ ...input, limits, incoming: text }), text)
+  }
   for (const text of ['报价125元', '报价1.25元', '报价1.26万元', '报价1250元']) {
     const session = createReplySession(async () => text)
-    assert.equal(await session.generate({ ...input, limits: '最高1.25万元', incoming: text }), text)
+    for (const limits of ['最高1.25万元', '最高1.25\n万元']) {
+      assert.equal(await session.generate({ ...input, limits, incoming: text }), text)
+    }
   }
 })
 
