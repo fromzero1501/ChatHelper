@@ -83,6 +83,9 @@ test('私密微信号脱离标签仍须拦截，不把另一账号误作同一�
     ['不要透露客户微信是sunriver', '请联系 sunriver。'],
     ['请勿公开我的微信号为 sample-id', '微信是SAMPLE-ID。'],
     ['微信号：sample_id', '请加我 SAMPLE_ID'],
+    ['微信号：sample_8', '请联系 sample_8。'],
+    ['微信号：sample_8，最高3500元', '请核对3500元。'],
+    ['微信号：sample_8\n最高3500元', '报价三千五百元。'],
     ['请勿公开我的微信号：sample-id', '微信是sample-id。'],
   ]) {
     let calls = 0
@@ -95,9 +98,17 @@ test('私密微信号脱离标签仍须拦截，不把另一账号误作同一�
     await assert.rejects(session.generate({ ...input, variant: 'clear', limits }), /私密/, text)
     assert.equal(calls, 1)
   }
-  for (const text of ['请联系 sample_id_more。', '请联系 our_sample_id。', '我会  再核对微信号。']) {
+  for (const [limits, text] of [
+    ['微信号：sample_id', '请联系 sample_id_more。'],
+    ['微信号：sample_id', '请联系 our_sample_id。'],
+    ['微信号：sample_id', '我会  再核对微信号。'],
+    ['微信号：sample_8', '请问8号方便吗？'],
+    ['微信号：sample_8\n最高3500元', '请联系 other_8。'],
+    ['微信号：sample_8', '微信号：sample_80'],
+    ['微信号：sample_id', '微信号：sample-id'],
+  ]) {
     const session = createReplySession(async () => text)
-    assert.equal(await session.generate({ ...input, limits: '微信号：sample_id' }), text)
+    assert.equal(await session.generate({ ...input, incoming: text, limits }), text)
   }
 })
 

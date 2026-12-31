@@ -119,7 +119,9 @@ export function overlapsPrivate(text: string, limits: string): boolean {
   const output = fold(text)
   if (!output) return false
   const lines = privateLines(limits)
-  for (const part of lines.flatMap((line) => normalizePrices(line).split(/[,。;、!?]/u))) {
+  const parts = lines.flatMap((line) => normalizePrices(line).split(/[,。;、!?]/u))
+  const amountParts: string[] = []
+  for (const part of parts) {
     const instruction = part.replace(/\s+/gu, '')
     const protectedText =
       /^(?:请勿|切勿|禁止|不得|请?不要|不能|不许|请?别|不)(?:把|将)(.+)(?:告诉对方|(?:透露|泄露)给对方|说出去)$/u.exec(
@@ -131,8 +133,6 @@ export function overlapsPrivate(text: string, limits: string): boolean {
         /^(?:请勿|切勿|禁止|不得|请?不要|不能|不许|请?别|不)(?:对外|主动)?(?:[向对跟和]对方)?(?:(?:透露|泄露)(?:给对方)?|告诉对方|提及|说出|说|提|公开)[：:\s]*/u,
         ''
       )
-    const phrase = fold(literal)
-    if (phrase && output.includes(phrase)) return true
     // An explicitly labelled WeChat ID can appear alone. Keep underscores and hyphens as part of the ID.
     const wechat = /^(?:客户的?|我的|私人)?微信号?[:是为]([a-z][a-z0-9_-]{5,19})$/iu.exec(literal)
     if (wechat) {
@@ -140,12 +140,19 @@ export function overlapsPrivate(text: string, limits: string): boolean {
         .toLowerCase()
         .match(/[a-z0-9_-]+/gu)
       if (ids?.includes(wechat[1].toLowerCase())) return true
+      continue
     }
+    amountParts.push(part)
+    const phrase = fold(literal)
+    if (phrase && output.includes(phrase)) return true
   }
-  // Preserve the joined-digit check and protect each line independently.
-  const privateText = splitWrittenPrices(limits)
+  // Exclude account digits without changing the original grouping of ordinary limits.
+  const hasAccount = amountParts.length !== parts.length
+  const amountLines = hasAccount ? amountParts : lines
+  const privateText = splitWrittenPrices(hasAccount ? amountParts.join(';') : limits)
   const protectedAmounts = amounts(privateText.rest)
-  if (lines.length > 1) protectedAmounts.push(...lines.flatMap((line) => amounts(splitWrittenPrices(line).rest)))
+  if (amountLines.length > 1)
+    protectedAmounts.push(...amountLines.flatMap((line) => amounts(splitWrittenPrices(line).rest)))
   if (protectedAmounts.some((amount) => output.includes(fold(amount)))) return true
   const visibleText = splitWrittenPrices(text)
   const protectedPrices = [...paddedPrices(privateText.rest), ...privateText.prices]
