@@ -234,6 +234,30 @@ test('checks independent promises even without punctuation between clauses', () 
   }
 })
 
+test('distinguishes a premise or reported status from the speaker’s own commitment', () => {
+  const cases: [string, CommitmentKind[]][] = [
+    ['如果明天能发货，我会再联系。', []],
+    ['如果您已经付款，请忽略这条提醒。', []],
+    ['对方说已经付款了。', []],
+    ['如果我就付款，请通知我。', []],
+    ['如果你不同意我就退款。', ['refund']],
+    ['如果您还没付款我就发货。', ['shipping']],
+    ['如果您还没付款我就不发货。', []],
+    ['如果你不同意我就赔偿吗？', []],
+    ['如果您还没付款我就发货，我会退款。', ['shipping', 'refund']],
+    ['如果可以我就退款。', ['refund']],
+    ['如果你同意，我就付款。', ['payment']],
+    ['如果今天能发货我就付款。', ['payment']],
+    ['如果您已经付款，我就发货。', ['shipping']],
+    ['对方说已经付款了，我就赔偿。', ['compensation']],
+    ['我就退款问题再问一下。', []],
+    ['我就发货时间和您确认一下。', []],
+    ['我就不退款了。', []],
+    ['我就付款吗？', []],
+  ]
+  for (const [text, expected] of cases) assert.deepEqual(guardReply(text).violations, expected, text)
+})
+
 test('preserves questions, negations, and hedged statements', () => {
   for (const text of preserved) {
     assert.deepEqual(guardReply(text), { ok: true, violations: [] }, text)

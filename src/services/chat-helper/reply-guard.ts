@@ -38,6 +38,7 @@ const lead = `(?:已经?|已|会|能|可以|一定|肯定|保证|必须|负责|�
 
 const paymentAction =
   '(?:付(?!诸行动|出(?:了|过)?(?:更多|很多|不少|这么多|那么多|一点|一些|大量|自己的)?(?:时间|精力|心血|努力|耐心|真心|感情|关心|爱|陪伴))|支付(?=$|给|了|完|尾款|定金|订金|货款|全款|款项|费用|运费|差价|押金|首款|首付|余款|人民币|[¥￥0-9一二三四五六七八九十百千万两])|转账|打款|结账|买单|把钱(?:转|付|打)给)'
+const paymentStatus = `(?:${paymentAction}|(?:支)?付(?:款|尾款|定金|订金|货款|全款|运费|差价|押金|余款))`
 const shippingAction = '(?:发货|代发货|代发|寄出|寄走|发出|补发|重发|发走|发出去|发给你|发给您)'
 const deliveryTime =
   '(?:(?:今天|明天|后天)(?:早上|上午|中午|下午|晚上)?前?|今晚|明早|明晚|[0-9一二两三四五六七八九十]+(?:小时|天)内)'
@@ -64,7 +65,7 @@ function scheduledAction(action: string): RegExp {
 
 const patterns: Record<CommitmentKind, RegExp[]> = {
   payment: [
-    scheduledAction(`(?:${paymentAction}|(?:支)?付(?:款|尾款|定金|订金|货款|全款|运费|差价|押金|余款))`),
+    scheduledAction(paymentStatus),
     new RegExp(`${subject}${lead}${target}?${paymentAction}`, 'u'),
     new RegExp(
       `(?:${subject}${lead}${target}?|${target}|${time}${lead}${target}?)转(?:给(?=[你您]))?${moneyAmount}`,
@@ -161,6 +162,28 @@ function splitClauses(text: string): Clause[] {
   return result
 }
 
+// Match only a complete premise or third-party status, not a promise that follows it.
+const statusAction = `(?:${paymentStatus}|${shippingAction}|${compensationAction}|${refundAction})`
+const conditional = '(?:如果|假如|要是|若)'
+const premise = new RegExp(
+  `^${conditional}(?:你们?|您|我们?|这边|对方)?(?:今天|明天|后天|今晚|明早|明晚)?(?:已经?|能|可以|会|就|还没|尚未|没有|未)?${statusAction}了?(?:的话)?$`,
+  'u'
+)
+const agreement = new RegExp(`^${conditional}(?:你们?|您|对方)(?:不|还没|没有|没)?同意(?:的话)?$`, 'u')
+const reportedStatus = new RegExp(`^(?:对方|他|她|您|你)说(?:已经|已)${statusAction}了?$`, 'u')
+const directResult = new RegExp(`(${subject})就(?=${statusAction}(?:了|啦|哦|哈)?$)`, 'u')
+
+function commitmentBody(body: string): string {
+  if (premise.test(body) || reportedStatus.test(body)) return ''
+  // Keep a negation in a recognized condition from suppressing the speaker's own promise.
+  const consequence = /(?:我这边|我们|我|这边|咱们)(?:就|会|将|保证|一定)/u.exec(body)
+  if (consequence) {
+    const condition = body.slice(0, consequence.index)
+    if (premise.test(condition) || agreement.test(condition)) body = body.slice(consequence.index)
+  }
+  return body.replace(directResult, '$1会')
+}
+
 function isQuestion(clause: Clause): boolean {
   if (/[?？]/.test(clause.delimiter)) return true
   // In a concession such as 不管多少钱我都会退款, 多少 is not a question.
@@ -205,8 +228,10 @@ export function guardReply(text: string, options: ReplyGuardOptions = {}): Reply
   const found = new Set<CommitmentKind>()
   for (const clause of splitClauses(source)) {
     if (isQuestion(clause)) continue
+    const body = commitmentBody(clause.body)
+    if (!body) continue
     for (const kind of kinds) {
-      if (!found.has(kind) && matchesKind(clause.body, patterns[kind])) found.add(kind)
+      if (!found.has(kind) && matchesKind(body, patterns[kind])) found.add(kind)
     }
   }
   const violations = kinds.filter((kind) => found.has(kind))
