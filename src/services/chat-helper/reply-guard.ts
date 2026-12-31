@@ -278,6 +278,8 @@ export function guardReply(text: string, options: ReplyGuardOptions = {}): Reply
   const found = new Set<CommitmentKind>()
   for (const clause of splitClauses(source)) {
     if (isQuestion(clause)) continue
+    // A standalone if-clause before a comma describes a possibility, not the promised outcome.
+    if (clause.delimiter === ',' && /^(?:如果|假如|假设|要是|若|假使)我给[您你]退款$/u.test(clause.body)) continue
     const body = commitmentBody(clause.body)
     if (!body) continue
     for (const kind of kinds) {
