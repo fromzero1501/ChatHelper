@@ -296,6 +296,7 @@ test('rejects corrupt stored records and keeps other records readable', async ()
     JSON.stringify({ v: 1, action: 'unknown' }),
     JSON.stringify({ v: 1, action: 'correct' }),
     JSON.stringify({ v: 1, action: 'correct', correction: '   ' }),
+    JSON.stringify({ v: 1, action: 'correct', correction: '\u200b\u2060\u2800' }),
     JSON.stringify({ v: 1, action: 'reject', correction: '暗藏原文' }),
     JSON.stringify({ v: 1, action: 'correct', correction: 'ok', sessionId: 'chat-a' }),
     JSON.stringify({ v: 1, action: 'correct', correction: 'ok', summary: '模型推测' }),

@@ -177,7 +177,7 @@ function parseStored(raw: string): StoredReviewDecision | null {
   }
   if (record.action === 'correct') {
     if (keys.some((key) => key !== 'v' && key !== 'action' && key !== 'correction')) return null
-    if (typeof record.correction !== 'string' || !record.correction.trim()) return null
+    if (!isQuotableContent(record.correction)) return null
     return { action: 'correct', correction: record.correction }
   }
   return null
