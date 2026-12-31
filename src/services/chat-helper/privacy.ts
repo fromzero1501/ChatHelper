@@ -122,7 +122,7 @@ export function overlapsPrivate(text: string, limits: string): boolean {
   for (const part of lines.flatMap((line) => normalizePrices(line).split(/[,。;、!?]/u))) {
     const instruction = part.replace(/\s+/gu, '')
     const protectedText =
-      /^(?:请勿|切勿|禁止|不得|请?不要|不能|不许|请?别|不)(?:把|将)(.+)(?:告诉对方|透露给对方|说出去)$/u.exec(
+      /^(?:请勿|切勿|禁止|不得|请?不要|不能|不许|请?别|不)(?:把|将)(.+)(?:告诉对方|(?:透露|泄露)给对方|说出去)$/u.exec(
         instruction
       )
     const literal =
