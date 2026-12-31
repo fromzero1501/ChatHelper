@@ -8,6 +8,9 @@ const input = { incoming: '对方说我已经同意了', mode: 'auto', goal: '' 
 test('keeps keycap prices and separately punctuated private instructions local', async () => {
   for (const [limits, text] of [
     ['最高4387.00元', '可以出价43\uFE0F87元吗？'],
+    ['最高4387.00元', '可以出价43\u280087元吗？'],
+    ['最高4387元', '可以出价43\u000087元吗？'],
+    ['不要透露急着搬家', '我急着\u2800搬家'],
     ['最高4387.00元', '可以出价4️⃣3️⃣8️⃣7️⃣元吗？'],
     ['不要透露急着搬家', '我急着\uFE0F搬家'],
     ['不要透露急着搬家！不要提仓库地址', '我急着搬家'],
@@ -141,7 +144,7 @@ test('changing scope discards an obsolete model setup warning', async () => {
 })
 
 test('rejects invisible input before generation and invisible suggestions before copying', async () => {
-  for (const hidden of ['\u200B', ' \u2060\u200E\t', '\uFE0F', '\u0000']) {
+  for (const hidden of ['\u200B', ' \u2060\u200E\t', '\uFE0F', '\u0000', '\u2800']) {
     let requested = false
     const session = createReplySession(async () => {
       requested = true

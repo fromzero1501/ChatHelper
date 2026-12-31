@@ -88,8 +88,13 @@ function foldKeyword(value: string): string {
   return value.normalize('NFKC').toLowerCase()
 }
 
+// For matching only. Preserve whitespace boundaries and never rewrite approved originals.
+export function stripComparisonFormatting(text: string): string {
+  return text.replace(/[\p{Cf}\p{Default_Ignorable_Code_Point}\u2800]|(?!\s)\p{Cc}/gu, '')
+}
+
 export function isQuotableContent(value: unknown): value is string {
-  return typeof value === 'string' && /[^\s\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/u.test(value)
+  return typeof value === 'string' && /\S/u.test(stripComparisonFormatting(value))
 }
 
 function isUsableSpeaker(value: unknown): value is string {

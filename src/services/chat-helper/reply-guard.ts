@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { stripComparisonFormatting } from './history.ts'
+
 export type CommitmentKind = 'payment' | 'shipping' | 'compensation' | 'refund'
 
 export const commitmentLabels: Record<CommitmentKind, string> = {
@@ -129,9 +131,8 @@ const clauseBoundary =
   /(?<!不)但是?|(?:不过|可是)(?=我|咱们|这边|今天|明天|马上|现在|可以|能否|能不能)|(?<=[吗呢])(?=我|咱们|这边)|(?=[你您](?:能否|能不能|能|可以|方便)(?:再|先)?(?:确认|核对|提供|告知))/u
 
 function splitClauses(text: string): Clause[] {
-  const normalized = text
-    .normalize('NFKC')
-    .replace(/[\p{Cf}\p{Default_Ignorable_Code_Point}\u20E3]/gu, '')
+  const normalized = stripComparisonFormatting(text.normalize('NFKC'))
+    .replace(/\u20E3/gu, '')
     .replace(/\r\n?|[\u2028\u2029]/gu, '\n')
     // Keep thousands separators inside monetary amounts from ending the clause.
     .replace(/(?<=\d),(?=\d{3}(?!\d))/gu, '')

@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+import { stripComparisonFormatting } from './history.ts'
 import { parseAmount } from './transaction'
 
 const ignoreSeparators = /[\p{P}\p{Z}\s￥¥$]/gu
 
 function normalizeForComparison(text: string): string {
-  return text.normalize('NFKC').replace(/[\p{Cf}\p{Default_Ignorable_Code_Point}\u20E3]/gu, '')
+  return stripComparisonFormatting(text.normalize('NFKC')).replace(/\u20E3/gu, '')
 }
 
 function fold(text: string): string {

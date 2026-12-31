@@ -94,6 +94,8 @@ test('distinguishes issuing refunds from explaining or applying for them', () =>
 test('checks formatted promises without rewriting visible replies or splitting negations', () => {
   for (const [text, expected] of [
     ['我现在就给您退\u2060款。', 'refund'],
+    ['我现在就给您退\u2800款。', 'refund'],
+    ['我明天发\u0000货。', 'shipping'],
     ['我明天发\u200e货。', 'shipping'],
     ['我会赔\uFE0F偿。', 'compensation'],
     ['我现在转给您5️⃣0️⃣元。', 'payment'],

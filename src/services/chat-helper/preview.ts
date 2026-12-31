@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { selectHistory, type HistorySelectionInput, type SelectedHistoryMessage } from './history'
+import {
+  selectHistory,
+  stripComparisonFormatting,
+  type HistorySelectionInput,
+  type SelectedHistoryMessage,
+} from './history'
 import { analyzeUserStyle } from './style'
 
 // Mixed messages stay intact for approved replies, but cannot establish authorship.
@@ -9,8 +14,7 @@ export function hasInlineQuote(content: string): boolean {
   const lines = content.split(/[\r\n\u2028\u2029]/u)
   for (const [index, line] of lines.entries()) {
     // Ignore invisible formatting only for attribution; keep the original message intact.
-    const text = line
-      .replace(/[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, '')
+    const text = stripComparisonFormatting(line)
       // Fold only fullwidth syntax, not symbols such as circled numbers.
       .replace(/[［］０-９．]/gu, (char) => char.normalize('NFKC'))
       .trimStart()

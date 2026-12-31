@@ -83,6 +83,9 @@ test('转发不能凑足本人风格样本，数值比较仍是双方的原话',
     ['＞①', false],
     ['\uFE0F[转发] 小林：下午见', false],
     ['【引\u034F用】小林：下午见', false],
+    ['【引\u2800用】小林：下午见', false],
+    ['[转\u0000发]小林：下午见', false],
+    ['⠓\u2800⠊', true],
     ['\uFE0F> 小林：下午见\n我再看看', false],
     ['\uFE0F> 100 元', true],
     ['收到，❤️', true],
@@ -114,7 +117,7 @@ test('转发不能凑足本人风格样本，数值比较仍是双方的原话',
 })
 
 test('纯不可见消息不能凑足风格样本，但可见格式符原文仍保留', () => {
-  for (const content of ['\u200b', ' \u2066\u2069 ', '\u00ad', '\ufe0f', '\u200d']) {
+  for (const content of ['\u200b', ' \u2066\u2069 ', '\u00ad', '\ufe0f', '\u200d', '\u2800']) {
     const messages = Array.from({ length: 6 }, (_, i) => ({
       ...input.messages[0],
       senderId: i === 5 ? ids.otherId : ids.meId,
@@ -231,6 +234,10 @@ test('repeated counterpart text alone stays local without changing approved repl
   const repeated = { input, consent: { ...ids, approved }, useStyle: false }
   let calls = 0
   assert.equal(hasIndependentSources(approved), false)
+  for (const spacer of ['\u2800', '\u0000', '\u2063', '\uFE0F']) {
+    const copy = { ...approved[1], content: `先发${spacer}清单` }
+    assert.equal(hasIndependentSources([approved[0], copy]), false)
+  }
   await assert.rejects(
     observeSelected(
       repeated,

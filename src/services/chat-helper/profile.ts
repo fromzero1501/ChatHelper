@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { verifyEvidence, type EvidenceCitation, type EvidenceMessage } from './evidence'
+import { verifyEvidence, type EvidenceCitation, type EvidenceMessage } from './evidence.ts'
+import { stripComparisonFormatting } from './history.ts'
 
 export interface PersonScope {
   sessionId: string
@@ -18,7 +19,7 @@ export interface ReviewedObservation extends Observation {
 
 // Compare originals only for independence. Keep exact text for approval and citation checks.
 export function profileSourceKey(content: string): string {
-  return content.replace(/[\p{Bidi_Control}\u200B\u2060\uFEFF]/gu, '').trim()
+  return stripComparisonFormatting(content).trim()
 }
 
 // Verification establishes attribution, not the truth of a psychological conclusion.

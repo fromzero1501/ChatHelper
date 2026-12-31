@@ -1,20 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import assert from 'node:assert/strict'
-import { registerHooks } from 'node:module'
 import test from 'node:test'
 import type { SelectedHistoryMessage } from './history.ts'
 import { buildObservationRequest, parseObservationResponse } from './observation-request.ts'
-
-registerHooks({
-  resolve(specifier, context, nextResolve) {
-    if (specifier.startsWith('.') && !/\.[cm]?[jt]sx?$/.test(specifier)) {
-      return nextResolve(`${specifier}.ts`, context)
-    }
-    return nextResolve(specifier, context)
-  },
-})
-
-const { reviewObservations } = await import('./profile.ts')
+import { reviewObservations } from './profile.ts'
 
 function row(
   overrides: Partial<SelectedHistoryMessage> & Pick<SelectedHistoryMessage, 'messageId'>
