@@ -204,6 +204,20 @@ test('grouped amounts do not split refund and compensation promises into separat
   assert.deepEqual(guardReply('先核实吗，今天就发货。').violations, ['shipping'])
 })
 
+test('separates sentences ending in a period without breaking decimals or ellipses', () => {
+  for (const [text, expected] of [
+    ['我会退款.您还有别的问题吗？', ['refund']],
+    ['我不会退款.我明天发货。', ['shipping']],
+    ['我将在24小时内退款．', ['refund']],
+    ['您有问题吗.我今晚付款.', ['payment']],
+    ['我给您退1,200.50元可以吗？', []],
+    ['我给您赔12.50元。', ['compensation']],
+    ['我会退款...可以吗？', []],
+  ] as const) {
+    assert.deepEqual(guardReply(text).violations, expected, text)
+  }
+})
+
 test('checks independent promises even without punctuation between clauses', () => {
   for (const [text, expected] of [
     ['我不会退款但我今天就发货。', ['shipping']],
