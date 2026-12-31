@@ -53,6 +53,24 @@ test('等值中文及混写金额不得进入请求或可复制草稿，不把�
   }
 })
 
+test('禁止向对方披露的原话不进入请求或改写结果，普通沟通不受影响', async () => {
+  const text = '我急着搬家，周五方便吗？'
+  for (const limits of ['不要向对方透露我急着搬家', '别跟对方说我急着搬家', '请勿主动向对方提及：我急着搬家']) {
+    let calls = 0
+    const session = createReplySession(async () => {
+      calls++
+      return text
+    })
+    await assert.rejects(session.generate({ ...input, goal: text, limits }), /私密/, limits)
+    assert.equal(calls, 0)
+    await assert.rejects(session.generate({ ...input, variant: 'clear', limits }), /私密/, limits)
+    assert.equal(calls, 1)
+  }
+  const reply = '我会向对方核实时间。'
+  const session = createReplySession(async () => reply)
+  assert.equal(await session.generate({ ...input, limits: '不要向对方透露我急着搬家' }), reply)
+})
+
 test('keeps keycap prices and separately punctuated private instructions local', async () => {
   for (const [limits, text] of [
     ['最高4387.00元', '可以出价43\uFE0F87元吗？'],
