@@ -112,6 +112,9 @@ test('数量报价、优惠金额和价格边界不作为成交总价提示买�
     '可以给您优惠1000元',
     '立减1000元',
     '1000元优惠券',
+    '优惠券100元',
+    '优惠券：１００元',
+    '可抵扣100元',
     '80元打底',
     '80元最低',
   ]) {
@@ -120,6 +123,8 @@ test('数量报价、优惠金额和价格边界不作为成交总价提示买�
   }
   assert.equal(reviewDraftPrice('优惠价1000元', 'buy', '100'), 'above_max')
   assert.equal(reviewDraftPrice('优惠价1000元', 'sell', '1500'), 'below_floor')
+  assert.equal(reviewDraftPrice('用优惠券后100元', 'buy', '90'), 'above_max')
+  assert.equal(reviewDraftPrice('抵扣后100元', 'sell', '110'), 'below_floor')
 })
 
 test('only one explicit yuan total can receive a local amount comparison', () => {
