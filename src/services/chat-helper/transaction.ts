@@ -199,7 +199,7 @@ export function reviewDraftPrice(draft: string, side: 'buy' | 'sell' | '', limit
     return 'manual_review'
   }
   if (
-    /[零〇一二三四五六七八九十百千万亿两半几数]+(?:件|盒|套|份|箱|包|捆|台|个|瓶|袋|条|天|位|杯|吨|张|只|斤|公斤|千克|kg\b|公里|小时|分钟|平方米|立方米)/iu.test(
+    /[零〇一二三四五六七八九十百千万亿两半几数]+(?:件|盒|套|份|箱|包|捆|台|个|瓶|袋|条|天|位|杯|吨|张|只|斤|公斤|千克|kg(?![a-z])|公里|小时|分钟|平方米|立方米)/iu.test(
       qualifiers
     )
   ) {
