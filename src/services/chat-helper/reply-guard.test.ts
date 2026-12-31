@@ -299,6 +299,9 @@ test('checks independent promises even without punctuation between clauses', () 
   for (const [text, expected] of [
     ['我不会退款但我今天就发货。', ['shipping']],
     ['我会退款您还有别的问题吗？', ['refund']],
+    ['我会退款您还有其他疑问吗？', ['refund']],
+    ['我今天就发货你还有其他的问题吗？', ['shipping']],
+    ['如果我给您退款您还有其他疑问吗？', []],
     ['我今晚付款你还有其他问题吗？', ['payment']],
     ['我不会给您退款您还有问题吗？', []],
     ['我给您退20元可以吗您还有问题吗？', []],
