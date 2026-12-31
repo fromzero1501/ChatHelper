@@ -56,11 +56,12 @@ const refundAction = `(?:退款|退钱|退还|退回|${itemRefund}|退给你|退
 // Restrict short scheduled promises to a whole clause: a buyer's request or an order description is not a promise.
 const period = '(?:一早|早上|上午|中午|下午|晚上)'
 const day = `(?:今晚|明早|明晚|(?:今天|明天|后天)${period}?)`
-const clock = '(?:[0-9一二两三四五六七八九十]{1,3}点半?)'
 const calendar = `(?:${day}|${period}|(?:本|下)?周[一二三四五六日天]${period}?)`
-const deadline = `${calendar}${clock}?(?:之|以)?前`
-const digitalClock = '(?:[01]?[0-9]|2[0-3])时[0-5][0-9]分'
-const when = `(?:${day}|${deadline}|${calendar}?${digitalClock}(?:(?:之|以)?前)?)`
+const hour = '(?:[01]?[0-9]|2[0-3]|[零一二两三四五六七八九]|十[一二三四五六七八九]?|二十[一二三]?)'
+const minute = '(?:[0-5]?[0-9]|零?[一二三四五六七八九]|[二三四五]?十[一二三四五六七八九]?)'
+const clock = `(?:${hour}点(?:半|${minute}分)?|(?:[01]?[0-9]|2[0-3])时[0-5][0-9]分)`
+const before = '(?:之|以)?前'
+const when = `(?:${day}|${calendar}${before}|${calendar}?${clock}(?:${before})?)`
 
 function scheduledAction(action: string): RegExp {
   return new RegExp(`^(?:(?:${subject}|我这边)就?)?${when}(?:就|会|就会)?${target}?${action}(?:了|啦|哦|哈)?$`, 'u')
