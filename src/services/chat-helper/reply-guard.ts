@@ -54,7 +54,11 @@ const refundAction = `(?:退款|退钱|退还|退回|${itemRefund}|退给你|退
 
 // Restrict short scheduled promises to a whole clause: a buyer's request or an order description is not a promise.
 function scheduledAction(action: string): RegExp {
-  const when = '(?:今晚|明早|明晚|(?:今天|明天|后天)(?:一早|早上|上午|中午|下午|晚上)?)'
+  const period = '(?:一早|早上|上午|中午|下午|晚上)'
+  const day = `(?:今晚|明早|明晚|(?:今天|明天|后天)${period}?)`
+  const clock = '(?:[0-9一二两三四五六七八九十]{1,3}点半?)'
+  const deadline = `(?:${day}|${period}|(?:本|下)?周[一二三四五六日天]${period}?)${clock}?(?:之|以)?前`
+  const when = `(?:${day}|${deadline})`
   return new RegExp(`^(?:${subject}|我这边)?${when}(?:就|会|就会)?${target}?${action}(?:了|啦|哦|哈)?$`, 'u')
 }
 
