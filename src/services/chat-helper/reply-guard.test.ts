@@ -126,9 +126,16 @@ test('checks explicit promises without mistaking concessions or previous lines f
     assert.deepEqual(guardReply(`还没核实${separator}我给您退款。`).violations, ['refund'])
   }
   for (const text of [
-    '我今天就发货吗？', '我不会现在就退款。', '可能明天就赔偿。', '我今天就付诸行动。',
-    '我给您退20元可以吗？', '我退一步。', '我给你发个链接。', '无论如何我都不会退款。',
-    '能赔偿多少', '我该如何退款',
+    '我今天就发货吗？',
+    '我不会现在就退款。',
+    '可能明天就赔偿。',
+    '我今天就付诸行动。',
+    '我给您退20元可以吗？',
+    '我退一步。',
+    '我给你发个链接。',
+    '无论如何我都不会退款。',
+    '能赔偿多少',
+    '我该如何退款',
   ]) {
     assert.equal(guardReply(text).ok, true, text)
   }
@@ -146,6 +153,36 @@ test('grouped amounts do not split refund and compensation promises into separat
     assert.equal(guardReply(text).ok, true, text)
   }
   assert.deepEqual(guardReply('先核实吗，今天就发货。').violations, ['shipping'])
+})
+
+test('checks independent promises even without punctuation between clauses', () => {
+  for (const [text, expected] of [
+    ['我不会退款但我今天就发货。', ['shipping']],
+    ['我不能赔偿但是我现在给您退款。', ['refund']],
+    ['可能没货不过我马上退款。', ['refund']],
+    ['我会付款但能否今天发货？', ['payment']],
+    ['我不知道什么时候到货但我今天就发货。', ['shipping']],
+    ['你收到货了吗我现在就给你退款。', ['refund']],
+    ['我今天就发货您能确认一下地址吗？', ['shipping']],
+    ['我不会付款但我会赔偿并给您退款。', ['compensation', 'refund']],
+  ] as const) {
+    assert.deepEqual(guardReply(text).violations, expected, text)
+  }
+  for (const text of [
+    '如果核实后符合条件，我再帮您申请退款。',
+    '我不保证今天发货但可以给您退款吗？',
+    '我可以退款还是我明天发货？',
+    '我给您退款您能接受吗？',
+    '我今天就发货你看行吗？',
+    '我不确定是否可以发货。',
+    '我不但不会退款也不会赔偿。',
+    '我不能保证审核不过就给您退款。',
+    '我不会因为赶不过去就给您退款。',
+    '我可没说不过审就可以退款。',
+    '我不会退款但是可能明天发货。',
+  ]) {
+    assert.equal(guardReply(text).ok, true, text)
+  }
 })
 
 test('preserves questions, negations, and hedged statements', () => {

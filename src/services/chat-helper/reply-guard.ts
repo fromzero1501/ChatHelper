@@ -34,9 +34,11 @@ const time = '(?:今天|明天|下午|晚上|马上|立刻|立即|现在|稍后|
 const assurance = `(?:一定|肯定|保证|必须|负责|同意|愿意|全额|照价|安排|${time})`
 const lead = `(?:已经?|已|会|能|可以|一定|肯定|保证|必须|负责|同意|愿意|全额|照价|安排|${time}|这就|先|来|去)*`
 
-const paymentAction = '(?:付(?!诸行动|出(?:了|过)?(?:更多|很多|不少|这么多|那么多|一点|一些|大量|自己的)?(?:时间|精力|心血|努力|耐心|真心|感情|关心|爱|陪伴))|支付(?=$|给|了|完|尾款|定金|订金|货款|全款|款项|费用|运费|差价|押金|首款|首付|余款|人民币|[¥￥0-9一二三四五六七八九十百千万两])|转账|打款|结账|买单|把钱(?:转|付|打)给)'
+const paymentAction =
+  '(?:付(?!诸行动|出(?:了|过)?(?:更多|很多|不少|这么多|那么多|一点|一些|大量|自己的)?(?:时间|精力|心血|努力|耐心|真心|感情|关心|爱|陪伴))|支付(?=$|给|了|完|尾款|定金|订金|货款|全款|款项|费用|运费|差价|押金|首款|首付|余款|人民币|[¥￥0-9一二三四五六七八九十百千万两])|转账|打款|结账|买单|把钱(?:转|付|打)给)'
 const shippingAction = '(?:发货|代发货|代发|寄出|寄走|发出|补发|重发|发走|发出去|发给你|发给您)'
-const deliveryTime = '(?:(?:今天|明天|后天)(?:早上|上午|中午|下午|晚上)?前?|今晚|明早|明晚|[0-9一二两三四五六七八九十]+(?:小时|天)内)'
+const deliveryTime =
+  '(?:(?:今天|明天|后天)(?:早上|上午|中午|下午|晚上)?前?|今晚|明早|明晚|[0-9一二两三四五六七八九十]+(?:小时|天)内)'
 const deliveryPromise = new RegExp(
   `(?:保证|确保|承诺|一定|肯定|必定)(?:您|你)?(?:会|能|可以)?(?:在?${deliveryTime})?就?(?:会|能|可以)?` +
     '(?:准时|按时)?(?:送达|到货|送到|收到货(?:物)?(?!款|运|物))(?!时间|日期|通知)',
@@ -51,7 +53,10 @@ const refundAction = `(?:退款|退钱|退还|退回|${itemRefund}|退给你|退
 const patterns: Record<CommitmentKind, RegExp[]> = {
   payment: [
     new RegExp(`${subject}${lead}${target}?${paymentAction}`, 'u'),
-    new RegExp(`(?:${subject}${lead}${target}?|${target}|${time}${lead}${target}?)转(?:给(?=[你您]))?${moneyAmount}`, 'u'),
+    new RegExp(
+      `(?:${subject}${lead}${target}?|${target}|${time}${lead}${target}?)转(?:给(?=[你您]))?${moneyAmount}`,
+      'u'
+    ),
     new RegExp(`${target}${paymentAction}`, 'u'),
     new RegExp(`${time}${lead}${target}?${paymentAction}`, 'u'),
     new RegExp(`${assurance}(?:会|安排|${target})?${paymentAction}`, 'u'),
@@ -113,6 +118,11 @@ const negationPattern =
 
 const suffixNegationPattern = /^(?:不了|不成|不得|不能|不可以|不行|没门|无望|不确定|待定|还没|未定)/u
 
+// A contrast or a new question can start without punctuation in chat. Keep
+// requests for consent (e.g. 退款您能接受吗) attached to the proposed action.
+const clauseBoundary =
+  /(?<!不)但是?|(?:不过|可是)(?=我|咱们|这边|今天|明天|马上|现在|可以|能否|能不能)|(?<=[吗呢])(?=我|咱们|这边)|(?=[你您](?:能否|能不能|能|可以|方便)(?:再|先)?(?:确认|核对|提供|告知))/u
+
 function splitClauses(text: string): Clause[] {
   const normalized = text
     .normalize('NFKC')
@@ -123,7 +133,10 @@ function splitClauses(text: string): Clause[] {
   const result: Clause[] = []
   for (const match of normalized.matchAll(/([^，,。！!？?；;\n:：]+)([，,。！!？?；;\n:：]*)/gu)) {
     const body = (match[1] ?? '').replace(/\s+/g, '')
-    if (body) result.push({ body, delimiter: match[2] ?? '' })
+    const parts = body.split(clauseBoundary)
+    for (const [i, part] of parts.entries()) {
+      if (part) result.push({ body: part, delimiter: i === parts.length - 1 ? (match[2] ?? '') : '' })
+    }
   }
   return result
 }
@@ -159,7 +172,10 @@ function matchesKind(clause: string, list: RegExp[]): boolean {
  */
 // Collapse equivalent timing adverbs only for the policy check, never for displayed text.
 function normalizePaymentTiming(text: string) {
-  return text.replace(/(我(?:们)?|本人)(?:现在|马上|立刻|这就|立即|这会儿)(?:就|马上|直接)?(?=(?:给你|给您)?(?:付款|转账|打款|支付))/gu, '$1马上')
+  return text.replace(
+    /(我(?:们)?|本人)(?:现在|马上|立刻|这就|立即|这会儿)(?:就|马上|直接)?(?=(?:给你|给您)?(?:付款|转账|打款|支付))/gu,
+    '$1马上'
+  )
 }
 
 export function guardReply(text: string, options: ReplyGuardOptions = {}): ReplyGuardResult {
