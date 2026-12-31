@@ -72,7 +72,7 @@ export function parseAmount(raw: string | number): AmountParseResult {
   const text = raw.normalize('NFKC').trim().replace(/\s+/g, '')
   if (!text) return { ok: false, reason: 'empty' }
   if (/^[-−]/.test(text)) return { ok: false, reason: 'negative' }
-  const body = text.replace(/^(?:[¥￥]|人民币)/, '').replace(/(?:元整|块钱|元|块|圆|整)$/, '')
+  const body = text.replace(/^(?:[¥￥]|人民币)/, '').replace(/(?:元人民币|[元块圆]整|块钱|元|块|圆|整)$/, '')
   const match = /^((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)(万)?$/.exec(body)
   if (!match) return { ok: false, reason: 'invalid' }
   const mantissa = match[1]
@@ -163,7 +163,7 @@ export function reviewDraftPrice(draft: string, side: 'buy' | 'sell' | '', limit
   // Compact qualifiers only; separate numeric figures must stay separate.
   const qualifiers = stripComparisonFormatting(value).replace(/\s+/gu, '')
   if (
-    /[零〇一二三四五六七八九十百千亿两半几数]+(?:元|块|圆)|[约余多折起至]|以上|以下|至少|最多|超过|不到|左右|大概|另加|运费|邮费|定金|订金|尾款|补差|分期|每|单价|含税|不含|外币|美元|美金|日元|韩元|欧元|港元|加元|澳元|台币|港币|英镑|[$€£%+~–—负−-]/u.test(
+    /[零〇一二三四五六七八九十百千亿两半几数壹贰叁肆伍陆柒捌玖拾佰仟]+(?:元|块|圆)|[约余多折起至]|以上|以下|至少|最多|超过|不到|左右|大概|另加|运费|邮费|定金|订金|尾款|补差|分期|每|单价|含税|不含|外币|美元|美金|日元|韩元|欧元|港元|加元|澳元|台币|港币|英镑|[$€£%+~–—负−-]/u.test(
       qualifiers
     )
   )
@@ -171,19 +171,24 @@ export function reviewDraftPrice(draft: string, side: 'buy' | 'sell' | '', limit
   // A single figure can describe one installment or one person’s share.
   if (
     /分[两二三四五六七八九十几数]*(?:笔|次|批|期)|[两二三四五六七八九十几数]+笔/u.test(qualifiers) ||
+    /先(?:支付|付款|付|给|转账|转)(?:人民币|¥)?\d/u.test(qualifiers) ||
     /各自?(?:支付|付款|付|出|收|承担|转账|转)?(?:人民币|¥)?\d/u.test(qualifiers)
   ) {
     return 'manual_review'
   }
   // A cap, floor or estimate is not an agreed total. Match qualifiers adjacent to the amount.
   if (
-    /(?:高于|低于)(?:人民币|¥)?\d/u.test(qualifiers) ||
+    /(?:高于|低于|(?:最[高低](?:报价|价)?|保底|底价|上限|下限|封顶)(?:为|是|:)?)(?:人民币|¥)?\d/u.test(qualifiers) ||
     /\d万?(?:元|块|圆)(?:钱|人民币)?(?:上下(?!班)|以内|出头|不等|封顶)/u.test(qualifiers)
   ) {
     return 'manual_review'
   }
   // A fractional tail such as 80元五角 or 80块五 is not an integer quote.
-  if (/(?:元|圆|块钱?)[零〇一二三四五六七八九两]+(?:角|毛|分)|块钱?[一二三四五六七八九两](?!口价)/u.test(qualifiers)) {
+  if (
+    /(?:元|圆|块钱?)[零〇一二三四五六七八九两壹贰叁肆伍陆柒捌玖]+(?:角|毛|分)|块钱?[一二三四五六七八九两](?!口价)/u.test(
+      qualifiers
+    )
+  ) {
     return 'manual_review'
   }
   if (
@@ -194,7 +199,7 @@ export function reviewDraftPrice(draft: string, side: 'buy' | 'sell' | '', limit
     return 'manual_review'
   }
   if (
-    /(?:另(?:计|付|收|算|议)|余款|尾款|到付|邮资|快递费|配送费|加急费|安装费|上楼费|手续费|包装费|服务费|税费|运费|差价|首付|首款|分批|分次|押金|预付|预售|订金|按件|每件|美元|欧元|日元|港币|港元|美金|英镑|外币|USD|JPY|EUR|GBP|HKD|CAD|AUD|USDT)/iu.test(
+    /(?:另(?:计|付|收|算|议)|余款|尾款|到付|邮资|快递费|配送费|加急费|安装费|上楼费|手续费|包装费|服务费|税费|运费|差价|首付|首款|分批|分次|押金|保证金|意向金|诚意金|预付|预售|订金|按件|每件|美元|欧元|日元|港币|港元|美金|英镑|外币|USD|JPY|EUR|GBP|HKD|CAD|AUD|USDT)/iu.test(
       qualifiers
     )
   ) {

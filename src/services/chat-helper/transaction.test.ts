@@ -119,9 +119,20 @@ test('only one explicit yuan total can receive a local amount comparison', () =>
     '报价80',
     '¥1.2万',
     '报价80元，数量2件',
+    '报价80元，另外贰拾元',
+    '报价80元（大写：捌拾伍元整）',
+    '总价80元伍角',
   ]) {
     assert.equal(reviewDraftPrice(draft, 'buy', '90'), 'manual_review', draft)
   }
+})
+
+test('accepts common yuan suffixes in either field without accepting duplicate units', () => {
+  for (const amount of ['80元人民币', '80圆整', '80块整']) {
+    assert.equal(reviewQuote({ side: 'buy', quote: amount, maxPrice: '80' }).status, 'within_limit', amount)
+    assert.equal(reviewQuote({ side: 'sell', quote: '79', floorPrice: amount }).reason, 'below_floor', amount)
+  }
+  for (const amount of ['80元元', '80美元', '80元整整']) assert.equal(parseAmount(amount).ok, false, amount)
 })
 
 test('compares a total, not a price bound or approximation', () => {
@@ -137,11 +148,21 @@ test('compares a total, not a price bound or approximation', () => {
     '总价高于80元',
     '报价80元 人民币 以内',
     '80块钱上下',
+    '最高80元',
+    '最低80元',
+    '封顶80元',
+    '保底80元',
+    '底价80元',
+    '上限为人民币80元',
+    '下限：￥８０',
+    '预算最高报价是80元',
   ]) {
     assert.equal(reviewDraftPrice(draft, 'buy', '100'), 'manual_review', draft)
     assert.equal(reviewDraftPrice(draft, 'sell', '90'), 'manual_review', draft)
   }
   assert.equal(reviewDraftPrice('报价80元，上下班都能取', 'buy', '100'), 'amount_in_range')
+  assert.equal(reviewDraftPrice('总价80元，陆续发出', 'buy', '100'), 'amount_in_range')
+  assert.equal(reviewDraftPrice('总价80元，最高楼层可送达', 'buy', '100'), 'amount_in_range')
   assert.equal(reviewDraftPrice('总价80元，明天见', 'sell', '90'), 'below_floor')
 })
 
@@ -155,6 +176,10 @@ test('split payments and per-person amounts are not single totals', () => {
     '甲乙各自支付人民币80',
     '分 三 笔结算，单笔80元',
     '两人各 ８０ 元',
+    '先付80元，剩下的到货再说',
+    '先转人民币80元',
+    '保证金80元',
+    '意向金80元',
   ]) {
     assert.equal(reviewDraftPrice(draft, 'buy', '100'), 'manual_review', draft)
     assert.equal(reviewDraftPrice(draft, 'sell', '100'), 'manual_review', draft)
