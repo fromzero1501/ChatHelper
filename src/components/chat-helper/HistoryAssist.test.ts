@@ -205,6 +205,82 @@ test('私密限制变化后保留手写更正，临时文字处理前锁定关�
   assert.equal(picker().busy, false)
 })
 
+test('仅有回复输入时，取消收起、切换或清除背景不会丢失输入', async () => {
+  const panel = mountHistory()
+  const confirmClose = panel.exposed.confirmClose as () => boolean
+  assert.equal(confirmClose(), true)
+  let hasInput = true
+  Object.assign(panel.props, { hasReplyInput: () => hasInput })
+  assert.equal(confirmClose(), false)
+  await panel.click('选择会话记录')
+  assert.equal(panel.state.source, 'none')
+  assert.equal(panel.counts().reads, 0)
+  assert.ok(!panel.events.includes('identity'))
+  hasInput = false
+  await panel.click('粘贴双方对话 / 截图')
+  hasInput = true
+  const before = panel.events.length
+  await panel.click('清除背景')
+  assert.equal(panel.state.source, 'paste')
+  assert.equal(panel.events.length, before)
+  panel.accept()
+  await panel.click('清除背景')
+  assert.equal(panel.state.source, 'none')
+  assert.equal(confirmClose(), true)
+})
+
+test('同一会话重试读取成功后清除旧错误，保留已填回复', async () => {
+  const panel = mountHistory()
+  await panel.click('选择会话记录')
+  assert.ok(panel.state.error)
+  Object.assign(panel.props, { hasReplyInput: () => true })
+  panel.state.services.data.getMembers = async () => [{ platformId: 'me' }, { platformId: 'other' }]
+  const before = panel.events.length
+  await panel.click('重新读取成员')
+  assert.equal(panel.state.members.length, 2)
+  assert.equal(panel.state.error, '')
+  assert.equal(panel.counts().prompts, 0)
+  assert.ok(!panel.events.slice(before).includes('identity'))
+})
+
+test('取消改选任一成员时，恢复下拉框并保留原有身份和关键词', async () => {
+  const panel = mountHistory()
+  await panel.click('选择会话记录')
+  const filename = 'HistoryScopePicker.vue'
+  const { descriptor, errors } = parse(readFileSync(new URL(filename, import.meta.url), 'utf8'), { filename })
+  assert.deepEqual(errors, [])
+  const picker = panel.evaluate(compileScript(descriptor, { id: 'scope-picker' }).content).default
+  panel.state.members = ['me', 'other', 'next'].map((id) => ({ id, label: id }))
+  panel.state.meId = 'me'
+  panel.state.otherId = 'other'
+  panel.state.historyKeyword = '合成关键词'
+  Object.assign(panel.props, { hasReplyInput: () => true })
+  const bindings = panel.control((node) => node.props?.['onUpdate:meId'])
+  const controls = picker.setup(
+    { meId: 'me', otherId: 'other', members: panel.state.members, confirmChange: bindings['confirm-change'] },
+    {
+      expose: () => {},
+      emit: (event: string, id: string) => bindings[`on${event[0].toUpperCase()}${event.slice(1)}`](id),
+    }
+  )
+  const before = panel.events.length
+  const target = { value: 'next' }
+  controls.selectMe({ target })
+  assert.equal(target.value, 'me')
+  target.value = 'next'
+  controls.selectOther({ target })
+  assert.equal(target.value, 'other')
+  assert.equal(panel.events.length, before)
+  assert.equal(panel.state.historyKeyword, '合成关键词')
+  assert.equal(panel.counts().prompts, 2)
+  panel.accept()
+  target.value = 'next'
+  controls.selectOther({ target })
+  assert.equal(panel.state.otherId, 'next')
+  assert.equal(panel.state.historyKeyword, '')
+  assert.ok(panel.events.slice(before).includes('identity'))
+})
+
 test('主动收起可取消，确认后才关闭；更换会话必须直接清除', async () => {
   const panel = mountHistory()
   await panel.click('粘贴双方对话 / 截图')

@@ -35,7 +35,7 @@ import HistoryPreview from './HistoryPreview.vue'
 import LocalScreenshot from './LocalScreenshot.vue'
 
 const { t: reviewText } = useI18n({ useScope: 'local', messages: reviewMessages })
-const props = defineProps<{ sessionId: string; limits: string }>()
+const props = defineProps<{ sessionId: string; limits: string; hasReplyInput?: () => boolean }>()
 const emit = defineEmits<{ invalidate: []; identity: [] }>()
 const services = { data: useDataService(), messages: useMessageService() }
 const members = shallowRef<{ id: string; label: string }[]>([])
@@ -281,24 +281,29 @@ function appendTranscript(text: string): string {
   }
 }
 
-function confirmDiscard(closing = false) {
+function confirmDiscard(action: 'source' | 'close' | 'clear' | 'member' = 'source') {
+  if (props.hasReplyInput?.()) return window.confirm(reviewText('discardReply'))
+  if (action === 'clear' || action === 'member') return true
   const hasDraft =
     pasted.value.trim() || screenshot.value?.hasInput || detachedDrafts.value.length || unsavedDrafts.value.length
-  return !hasDraft || window.confirm(reviewText(closing ? 'discardOnClose' : 'discardSource'))
+  return !hasDraft || window.confirm(reviewText(action === 'close' ? 'discardOnClose' : 'discardSource'))
 }
 
 async function switchSource(next: 'none' | 'session' | 'paste') {
   if (next === source.value && (next !== 'session' || loadingMembers.value || members.value.length)) return
-  if (next !== 'none' && next !== source.value && !confirmDiscard()) return
+  if (next !== source.value && !confirmDiscard(next === 'none' ? 'clear' : 'source')) return
   const ticket = ++memberRevision
   loadingMembers.value = false
-  screenshot.value?.clear()
-  source.value = next
-  meId.value = otherId.value = pasted.value = ''
-  historyKeyword.value = ''
-  members.value = []
-  changePair()
+  if (next !== source.value) {
+    screenshot.value?.clear()
+    source.value = next
+    meId.value = otherId.value = pasted.value = ''
+    historyKeyword.value = ''
+    members.value = []
+    changePair()
+  }
   if (next !== 'session') return
+  error.value = ''
   loadingMembers.value = true
   try {
     const all = await services.data.getMembers(props.sessionId)
@@ -384,7 +389,7 @@ async function approved(): Promise<ApprovedContext | undefined> {
   if (ticket !== revision) throw new Error('选择已发生变化，请重新生成。')
   return refreshSelection(value, latest)
 }
-defineExpose({ approved, confirmClose: () => confirmDiscard(true) })
+defineExpose({ approved, confirmClose: () => confirmDiscard('close') })
 function stopAnalysis() {
   if (!analysis) return
   revision++
@@ -534,6 +539,7 @@ async function analyze() {
         预览会同时列出最近发言和最多 10 条相关原文。关键词仅用于检索，不单独发给模型。
       </p>
       <HistoryScopePicker
+        :confirm-change="() => confirmDiscard('member')"
         v-model:me-id="meId"
         v-model:other-id="otherId"
         :members="members"

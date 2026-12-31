@@ -55,6 +55,7 @@ export function resolveMemberSelection(id: string, oppositeId: string, busy: boo
 import { computed } from 'vue'
 
 const props = defineProps<{
+  confirmChange?: () => boolean
   members: readonly ScopeMember[]
   meId: string
   otherId: string
@@ -83,13 +84,23 @@ const hint = computed(() => {
 })
 const previewDisabled = computed(() => !canPreviewScope(props))
 
+function selectMember(event: Event, currentId: string, oppositeId: string) {
+  const select = event.target as HTMLSelectElement
+  const id = resolveMemberSelection(select.value, oppositeId, props.busy)
+  if (id === null || id === currentId || props.confirmChange?.() === false) {
+    select.value = currentId
+    return null
+  }
+  return id
+}
+
 function selectMe(event: Event) {
-  const id = resolveMemberSelection((event.target as HTMLSelectElement).value, props.otherId, props.busy)
+  const id = selectMember(event, props.meId, props.otherId)
   if (id !== null) emit('update:meId', id)
 }
 
 function selectOther(event: Event) {
-  const id = resolveMemberSelection((event.target as HTMLSelectElement).value, props.meId, props.busy)
+  const id = selectMember(event, props.otherId, props.meId)
   if (id !== null) emit('update:otherId', id)
 }
 

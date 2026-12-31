@@ -106,7 +106,14 @@ onDeactivated(close)
       <p class="px-3 pt-2 text-xs leading-5 text-gray-500 dark:text-gray-400">
         生成时会将对方消息和沟通目标提交给当前模型。私密限制仅在本机检查，不会自动发送回复。
       </p>
-      <HistoryAssist ref="history" :session-id="props.sessionId" :limits="limits" @identity="changeIdentity" @invalidate="invalidate" />
+      <HistoryAssist
+        ref="history"
+        :session-id="props.sessionId"
+        :limits="limits"
+        :has-reply-input="() => panel?.hasInput() ?? false"
+        @identity="changeIdentity"
+        @invalidate="invalidate"
+      />
       <CommunicationPanel @cancel="invalidate" ref="panel" :key="identity" :scope-id="scope" :generate="generate" :before-copy="beforeCopy" @edited="edited" />
     </section>
   </div>

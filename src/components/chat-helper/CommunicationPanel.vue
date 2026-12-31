@@ -190,7 +190,10 @@ watch(
   },
   { flush: 'sync' }
 )
-defineExpose({ invalidateDraft: controller.invalidateDraft })
+defineExpose({
+  invalidateDraft: controller.invalidateDraft,
+  hasInput: () => Boolean(state.incoming.trim() || state.goal.trim() || state.limits?.trim()),
+})
 </script>
 
 <template>
