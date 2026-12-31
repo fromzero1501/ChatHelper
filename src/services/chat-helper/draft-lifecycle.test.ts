@@ -28,6 +28,28 @@ test('keeps keycap prices and separately punctuated private instructions local',
   assert.equal(await session.generate({ ...input, limits: '最高4️⃣3️⃣8️⃣7️⃣元', incoming: different }), different)
 })
 
+test('checks equivalent yuan and 万 amounts without treating the mantissa as a separate price', async () => {
+  for (const [limits, text] of [
+    ['最高12000元', '可以谈到1.2万吗？'],
+    ['预算12,500.00元', '报价１．２５ 万元'],
+    ['底价0.86万', '考虑8,600元吗？'],
+    ['成本0.85675万元', '报价8567.50元'],
+  ]) {
+    let requests = 0
+    const session = createReplySession(async () => {
+      requests++
+      return text
+    })
+    await assert.rejects(session.generate({ ...input, limits, goal: text }), /私密/)
+    assert.equal(requests, 0)
+    await assert.rejects(session.generate({ ...input, limits }), /私密/)
+  }
+  for (const text of ['报价125元', '报价1.25元', '报价1.26万元', '报价1250元']) {
+    const session = createReplySession(async () => text)
+    assert.equal(await session.generate({ ...input, limits: '最高1.25万元', incoming: text }), text)
+  }
+})
+
 test('并列报价中的每个私密金额都受保护，千分位不拆成独立报价', async () => {
   const brief = {
     mode: 'negotiation',
@@ -263,17 +285,18 @@ test('private limits apply to selected peer history before sending an analysis o
     })),
   })
   const context = confirmSelection({ status: 'ready', ...target, selection }, [1, 2], false)
-  const limits = '最高8536.00元'
   let requests = 0
   const complete = async () => {
     requests++
     return 'ok'
   }
-  await assert.rejects(observeSelected(context, complete, new AbortController().signal, limits))
-  const session = createReplySession(complete)
-  await assert.rejects(
-    session.generate({ ...input, limits }, (brief, signal) => draftWithHistory(brief, signal, context))
-  )
+  for (const limits of ['最高8536.00元', '最高0.8536万元']) {
+    await assert.rejects(observeSelected(context, complete, new AbortController().signal, limits))
+    const session = createReplySession(complete)
+    await assert.rejects(
+      session.generate({ ...input, limits }, (brief, signal) => draftWithHistory(brief, signal, context))
+    )
+  }
   assert.equal(requests, 0)
 })
 

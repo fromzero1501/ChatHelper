@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+
+import { parseAmount } from './transaction'
+
 const ignoreSeparators = /[\p{P}\p{Z}\s￥¥$]/gu
 
 function normalizeForComparison(text: string): string {
@@ -17,7 +20,11 @@ function normalizePrices(text: string): string {
 }
 
 function amounts(text: string): string[] {
-  const normalized = normalizePrices(text)
+  // Expand explicit 万 prices before extracting numbers, not in the original message.
+  const normalized = normalizePrices(text).replace(/(?<![\d.])\d+(?:\.\d+)?[ \t]*万/gu, (price) => {
+    const parsed = parseAmount(price)
+    return parsed.ok ? parsed.amount.normalized : price
+  })
   const listed = normalized.match(/\d+(?:\.\d+)?/gu) ?? []
   if (listed.length < 2) return listed
 
@@ -51,7 +58,8 @@ export function overlapsPrivate(text: string, limits: string): boolean {
   const protectedAmounts = lines.length === 1 ? amounts(limits) : [...amounts(limits), ...lines.flatMap(amounts)]
   if (protectedAmounts.some((amount) => output.includes(fold(amount)))) return true
   // Compare equivalent decimal spellings without rounding or matching a shorter prefix.
-  if (!protectedAmounts.some((amount) => amount.endsWith('0') && amount.includes('.'))) return false
+  if (!text.includes('万') && !protectedAmounts.some((amount) => amount.endsWith('0') && amount.includes('.')))
+    return false
   const visible = new Set(amounts(text).map(canonicalAmount))
   return protectedAmounts.some((amount) => visible.has(canonicalAmount(amount)))
 }
