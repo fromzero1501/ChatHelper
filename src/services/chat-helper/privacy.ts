@@ -120,7 +120,7 @@ export function overlapsPrivate(text: string, limits: string): boolean {
   if (!output) return false
   // Treat consecutive numbered lines as a list, not as prices. Preserve decimal amounts.
   const numbered = /^[ \t]*(\d{1,2})(?:\.[ \t]+|、[ \t]*)(?=\S)/u
-  const lines = privateLines(limits)
+  const lines = privateLines(limits).filter((line) => line.trim())
   const isList = numbered.exec(lines[0])?.[1] === '1' && numbered.exec(lines[1] ?? '')?.[1] === '2'
   if (isList) {
     for (const [index, line] of lines.entries()) {
