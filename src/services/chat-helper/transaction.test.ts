@@ -123,6 +123,11 @@ test('数量报价、优惠金额和价格边界不作为成交总价提示买�
     assert.equal(reviewDraftPrice(text, 'buy', '100'), 'manual_review', text)
     assert.equal(reviewDraftPrice(text, 'sell', '1500'), 'manual_review', text)
   }
+  assert.equal(reviewDraftPrice('折后总价100元', 'buy', '90'), 'above_max')
+  assert.equal(reviewDraftPrice('折后成交价为100元', 'sell', '110'), 'below_floor')
+  assert.equal(reviewDraftPrice('折后价：１００元', 'buy', '100'), 'amount_in_range')
+  assert.equal(reviewDraftPrice('打八折后总价100元', 'buy', '90'), 'manual_review')
+  assert.equal(reviewDraftPrice('折后总价100元起', 'sell', '110'), 'manual_review')
   assert.equal(reviewDraftPrice('优惠价1000元', 'buy', '100'), 'above_max')
   assert.equal(reviewDraftPrice('优惠价1000元', 'sell', '1500'), 'below_floor')
   assert.equal(reviewDraftPrice('用优惠券后100元', 'buy', '90'), 'above_max')

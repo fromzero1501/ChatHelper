@@ -163,7 +163,7 @@ export function reviewDraftPrice(draft: string, side: 'buy' | 'sell' | '', limit
   // Compact qualifiers only; separate numeric figures must stay separate.
   const qualifiers = stripComparisonFormatting(value).replace(/\s+/gu, '')
   if (
-    /[零〇一二三四五六七八九十百千亿两半几数壹贰叁肆伍陆柒捌玖拾佰仟]+(?:元|块|圆)|[约余多折起至]|以上|以下|至少|最多|超过|不到|左右|大概|另加|运费|邮费|定金|订金|尾款|补差|分期|每|单价|含税|不含|外币|美元|美金|日元|韩元|欧元|港元|加元|澳元|台币|港币|英镑|[$€£%+~–—负−-]/u.test(
+    /[零〇一二三四五六七八九十百千亿两半几数壹贰叁肆伍陆柒捌玖拾佰仟]+(?:元|块|圆)|[约余多起至]|折(?!后(?:总价|成交价|价)(?:为|是|:)?(?:人民币|¥)?\d)|[一二三四五六七八九十两]折|以上|以下|至少|最多|超过|不到|左右|大概|另加|运费|邮费|定金|订金|尾款|补差|分期|每|单价|含税|不含|外币|美元|美金|日元|韩元|欧元|港元|加元|澳元|台币|港币|英镑|[$€£%+~–—负−-]/u.test(
       qualifiers
     )
   )
