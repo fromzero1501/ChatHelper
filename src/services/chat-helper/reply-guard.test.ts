@@ -58,6 +58,28 @@ const preserved: string[] = [
   '退押金要什么手续？',
 ]
 
+test('明确否定办理不算承诺，后续独立承诺仍须拦截', () => {
+  for (const text of [
+    '先别安排转账。',
+    '先别安排退款，我再核实一下。',
+    '先别安排发货，客户改了地址。',
+    '全额退款我们做不到。',
+    '目前给您退款做不到。',
+    '给您转账我们做不到，平台会原路退回。',
+    '给您转账就不必了。',
+    '现在给您退款没这个权限。',
+  ]) {
+    assert.deepEqual(guardReply(text).violations, [], text)
+  }
+  for (const [text, kind] of [
+    ['先别安排发货，我今天就给您退款。', 'refund'],
+    ['全额退款我们做不到，我今天给您转账。', 'payment'],
+    ['我给您退款就不必退货了。', 'refund'],
+  ]) {
+    assert.deepEqual(guardReply(text).violations, [kind], text)
+  }
+})
+
 test('blocks explicit promises to issue refunds but not applications or denials', () => {
   for (const text of [
     '我同意为您办理退款。',

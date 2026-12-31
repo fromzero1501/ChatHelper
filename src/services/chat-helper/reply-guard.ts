@@ -155,7 +155,8 @@ const fillerPattern =
 const negationPattern =
   /(?:不|没|未|勿|拒|并非|不是|无法|暂无|暂不|暂缓|尚未|还没|无需|无须|不用|不必|取消|停止|拒绝|无望)/u
 
-const suffixNegationPattern = /^(?:不了|不成|不得|不能|不可以|不行|没门|无望|不确定|待定|还没|未定)/u
+const suffixNegationPattern =
+  /^(?:(?:我们|我|这边)?(?:暂时)?(?:做不到|办不到|没这个权限)|(?:就)?不必了|不了|不成|不得|不能|不可以|不行|没门|无望|不确定|待定|还没|未定)/u
 
 // A contrast or a new question can start without punctuation in chat. Keep
 // requests for consent (e.g. 退款您能接受吗) attached to the proposed action.
@@ -231,7 +232,7 @@ function isQuestion(clause: Clause): boolean {
 function isBlocked(clause: string, index: number, length: number): boolean {
   if (uncertainPattern.test(clause)) return true
   const prefix = clause.slice(0, index).replace(fillerPattern, '')
-  if (negationPattern.test(prefix)) return true
+  if (negationPattern.test(prefix) || /^(?:请|您|你)?先?别$/u.test(prefix)) return true
   return suffixNegationPattern.test(clause.slice(index + length))
 }
 
