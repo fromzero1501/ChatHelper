@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { stripTypeScriptTypes } from 'node:module'
-import test from 'node:test'
+import test, { before } from 'node:test'
 
 // 可见回归护栏：
 // 1. 重名成员选项缺少稳定 ID → 无法区分同名的人，可能把消息交给错误对象。
@@ -27,18 +27,22 @@ interface ScopeModule {
 }
 
 const source = readFileSync(new URL('./HistoryScopePicker.vue', import.meta.url), 'utf8')
-const scriptMatch = source.match(/<script lang="ts">\n([\s\S]*?)<\/script>/)
+const scriptMatch = source.match(/<script lang="ts">\r?\n([\s\S]*?)<\/script>/)
 assert.ok(scriptMatch, 'HistoryScopePicker.vue 缺少可执行的逻辑脚本块')
-const setupMatch = source.match(/<script setup lang="ts">\n([\s\S]*?)<\/script>/)
+const setupMatch = source.match(/<script setup lang="ts">\r?\n([\s\S]*?)<\/script>/)
 assert.ok(setupMatch, 'HistoryScopePicker.vue 缺少 setup 脚本块')
-const templateMatch = source.match(/<template>\n([\s\S]*?)<\/template>/)
+const templateMatch = source.match(/<template>\r?\n([\s\S]*?)<\/template>/)
 assert.ok(templateMatch, 'HistoryScopePicker.vue 缺少模板')
 const template = templateMatch[1]
 const stripped = stripTypeScriptTypes(scriptMatch[1], { mode: 'strip' })
-const scopeModule = (await import(
-  `data:text/javascript;base64,${Buffer.from(stripped).toString('base64')}`
-)) as ScopeModule
-const { getScopeOptions, getScopeIssue, canPreviewScope, resolveMemberSelection } = scopeModule
+let getScopeOptions: ScopeModule['getScopeOptions']
+let getScopeIssue: ScopeModule['getScopeIssue']
+let canPreviewScope: ScopeModule['canPreviewScope']
+let resolveMemberSelection: ScopeModule['resolveMemberSelection']
+before(async () => {
+  const url = `data:text/javascript;base64,${Buffer.from(stripped).toString('base64')}`
+  ;({ getScopeOptions, getScopeIssue, canPreviewScope, resolveMemberSelection } = (await import(url)) as ScopeModule)
+})
 
 const members: ScopeMember[] = [
   { id: 'u1', label: '张三' },

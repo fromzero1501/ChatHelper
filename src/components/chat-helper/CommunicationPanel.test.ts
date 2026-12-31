@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { stripTypeScriptTypes } from 'node:module'
-import test from 'node:test'
+import test, { before } from 'node:test'
 import { expertLabels, prepareBrief, type Brief } from '../../services/chat-helper/brief.ts'
 
 // 可见回归护栏：
@@ -44,13 +44,15 @@ interface ControllerModule {
 
 const panelSource = readFileSync(new URL('./CommunicationPanel.vue', import.meta.url), 'utf8')
 
-const scriptMatch = panelSource.match(/<script lang="ts">\n([\s\S]*?)<\/script>/)
+const scriptMatch = panelSource.match(/<script lang="ts">\r?\n([\s\S]*?)<\/script>/)
 assert.ok(scriptMatch, 'CommunicationPanel.vue 缺少可执行的逻辑脚本块')
 const stripped = stripTypeScriptTypes(scriptMatch[1], { mode: 'strip' })
-const controllerModule = (await import(
-  `data:text/javascript;base64,${Buffer.from(stripped).toString('base64')}`
-)) as ControllerModule
-const { createCommunicationPanelController, COMMUNICATION_MODES } = controllerModule
+let createCommunicationPanelController: ControllerModule['createCommunicationPanelController']
+let COMMUNICATION_MODES: ControllerModule['COMMUNICATION_MODES']
+before(async () => {
+  const url = `data:text/javascript;base64,${Buffer.from(stripped).toString('base64')}`
+  ;({ createCommunicationPanelController, COMMUNICATION_MODES } = (await import(url)) as ControllerModule)
+})
 
 function deferred<T>() {
   let resolve!: (value: T) => void
