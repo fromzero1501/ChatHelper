@@ -170,7 +170,7 @@ export function reviewDraftPrice(draft: string, side: 'buy' | 'sell' | '', limit
     return 'manual_review'
   // A single figure can describe one installment or one person’s share.
   if (
-    /(?:首笔|(?:首|第[一二三四五六七八九十]+)期)款?(?:为|是|:)?(?:人民币|¥)?\d/u.test(qualifiers) ||
+    /(?:首|第[一二三四五六七八九十]+|最后一)[笔期](?:支付|付款|付|款)?(?:为|是|:)?(?:人民币|¥)?\d/u.test(qualifiers) ||
     /分[两二三四五六七八九十几数]*(?:笔|次|批|期)|[两二三四五六七八九十几数]+笔/u.test(qualifiers) ||
     /先(?:支付|付款|付|给|转账|转)(?:人民币|¥)?\d/u.test(qualifiers) ||
     /各自?(?:支付|付款|付|出|收|承担|转账|转)?(?:人民币|¥)?\d/u.test(qualifiers)
