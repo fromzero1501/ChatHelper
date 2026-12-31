@@ -207,7 +207,7 @@ export function reviewDraftPrice(draft: string, side: 'buy' | 'sell' | '', limit
     return 'manual_review'
   }
   if (
-    /(?:另(?:计|付|收|算|议)|余款|尾款|到付|邮资|快递费|配送费|加急费|安装费|上楼费|手续费|包装费|服务费|税费|运费|差价|首付|首款|分批|分次|押金|保证金|意向金|诚意金|预付|预售|订金|按件|每件|美元|欧元|日元|港币|港元|美金|英镑|外币|USD|JPY|EUR|GBP|HKD|CAD|AUD|USDT)/iu.test(
+    /(?:另(?:计|付|收|算|议)|余款|尾款|到付|邮资|快递费|配送费|加急费|安装费|上楼费|手续费|包装费|服务费|税费|运费|差价|首付|首款|分批|分次|押金|保证金|意向金|诚意金|预付|预售|订金|按件|每件|美元|欧元|日元|港币|港元|美金|英镑|外币|新加坡元|新西兰元|泰铢|USD|JPY|EUR|GBP|HKD|CAD|AUD|SGD|NZD|THB|USDT)/iu.test(
       qualifiers
     )
   ) {
