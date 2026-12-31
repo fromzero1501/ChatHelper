@@ -28,7 +28,10 @@ test('screenshot additions respect the entire pasted conversation before replaci
   assert.equal(appendPastedTranscript(prefix, extra).length, MAX_PASTED_CHARS)
   assert.throws(() => appendPastedTranscript(prefix + '甲', extra), { kind: 'too_long' })
   for (const end of ['\r', '\n', '\r\n', '\u2028', '\u2029']) {
-    const current = Array(MAX_PASTED_LINES - 1).fill('我：甲').join(end) + end
+    const current =
+      Array(MAX_PASTED_LINES - 1)
+        .fill('我：甲')
+        .join(end) + end
     assert.equal(appendPastedTranscript(current, extra), current + extra)
   }
   assert.equal(appendPastedTranscript('', extra), extra)
@@ -96,6 +99,15 @@ test('rejects malformed and empty lines by line number without exposing their te
   assert.match(error.message, /2, 3, 4, 5/)
 })
 
+test('reports invisible messages before preview without changing visible originals', () => {
+  const error = captureError(() => parsePastedConversation('我：收到\n\n对方：\u200B\u2060\n我：\uFE0F', 's-4'))
+  assert.equal(error.kind, 'invalid_lines')
+  assert.deepEqual(error.lineNumbers, [3, 4])
+  const visible = '\u200E收到 👩‍💻'
+  const input = parsePastedConversation(`对方：${visible}`, 's-4')
+  assert.equal(selectHistory(input).messages[0].content, visible)
+})
+
 test('rejects missing session id and reports size limits', () => {
   const blank = captureError(() => parsePastedConversation('我：a', '   '))
   assert.equal(blank.kind, 'invalid_session')
@@ -103,7 +115,7 @@ test('rejects missing session id and reports size limits', () => {
 
   const longText = `我：${'a'.repeat(MAX_PASTED_CHARS - 2)}`
   assert.equal(longText.length, MAX_PASTED_CHARS)
-  assert.equal(parsePastedConversation(longText, 's').messages[0].content.length, MAX_PASTED_CHARS - 2)
+  assert.equal(parsePastedConversation(longText, 's').messages[0].content?.length, MAX_PASTED_CHARS - 2)
   assert.equal(captureError(() => parsePastedConversation(`${longText}a`, 's')).kind, 'too_long')
 
   const atLineLimit = Array.from({ length: MAX_PASTED_LINES }, (_, index) => `我：${index}`).join('\n')

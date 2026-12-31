@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import type { HistoryMessage, HistorySelectionInput } from './history.ts'
+import { isQuotableContent, type HistoryMessage, type HistorySelectionInput } from './history.ts'
 
 export const MAX_PASTED_LINES = 2000
 export const MAX_PASTED_CHARS = 200_000
@@ -80,7 +80,7 @@ export function parsePastedConversation(text: string, sessionId: string): Histor
       return
     }
     const content = line.slice(prefixLength)
-    if (content.trim() === '') {
+    if (!isQuotableContent(content)) {
       invalidLines.push(lineNumber)
       return
     }
@@ -100,8 +100,7 @@ export function parsePastedConversation(text: string, sessionId: string): Histor
     throw new PastedConversationError(
       'invalid_lines',
       invalidLines,
-      `Invalid pasted conversation ${label} ${invalidLines.join(', ')}: ` +
-        'expected 我： or 对方： followed by text.'
+      `Invalid pasted conversation ${label} ${invalidLines.join(', ')}: ` + 'expected 我： or 对方： followed by text.'
     )
   }
 

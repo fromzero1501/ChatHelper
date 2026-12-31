@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { isQuotableContent } from './history.ts'
 
 export type ScreenshotLine = { text: string; side: '' | '我' | '对方' }
 
@@ -16,11 +17,13 @@ export function transcribeLines(lines: readonly ScreenshotLine[]): string {
   if (screenshotUsage(lines).exceedsLimit) {
     throw new Error('截图文字最多 100 行、12000 字，请分批添加。')
   }
-  return lines.map(({ side, text }) => {
-    if (side !== '我' && side !== '对方') throw new Error('请逐行确认发言人。')
-    if (!text.trim() || /[\r\n\u2028\u2029]/u.test(text)) throw new Error('每行只填写一条非空消息。')
-    return `${side}：${text}`
-  }).join('\n')
+  return lines
+    .map(({ side, text }) => {
+      if (side !== '我' && side !== '对方') throw new Error('请逐行确认发言人。')
+      if (!isQuotableContent(text) || /[\r\n\u2028\u2029]/u.test(text)) throw new Error('每行只填写一条非空消息。')
+      return `${side}：${text}`
+    })
+    .join('\n')
 }
 
 // Never infer a speaker when joining visual lines of a wrapped message.
@@ -39,7 +42,7 @@ export function pastedImage(data: Pick<DataTransfer, 'files'> | null): File | un
 
 export function createLocalScreenshot(
   urls: Pick<typeof URL, 'createObjectURL' | 'revokeObjectURL'>,
-  decode: (url: string) => Promise<{ width: number; height: number }>,
+  decode: (url: string) => Promise<{ width: number; height: number }>
 ) {
   let epoch = 0
   let active = ''
@@ -86,7 +89,10 @@ export function localTextDetector(): LocalTextDetector | undefined {
   }
 }
 
-export async function recognizeScreenshot(detector: LocalTextDetector, image: HTMLImageElement): Promise<ScreenshotLine[]> {
+export async function recognizeScreenshot(
+  detector: LocalTextDetector,
+  image: HTMLImageElement
+): Promise<ScreenshotLine[]> {
   return splitTranscript(await detector.detect(image))
 }
 
@@ -98,7 +104,8 @@ export function splitTranscript(blocks: readonly { rawValue: string }[]): Screen
     for (const text of block.rawValue.split(/\r\n|[\r\n\u2028\u2029]/u)) {
       if (!text.trim()) continue
       length += text.length
-      if (result.length >= MAX_SCREENSHOT_LINES || length > MAX_SCREENSHOT_CHARS) throw new Error('Crop the screenshot first')
+      if (result.length >= MAX_SCREENSHOT_LINES || length > MAX_SCREENSHOT_CHARS)
+        throw new Error('Crop the screenshot first')
       result.push({ text, side: '' })
     }
   }

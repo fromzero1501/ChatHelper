@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createLocalScreenshot, pastedImage, mergeScreenshotLines, recognizeScreenshot, splitTranscript, transcribeLines } from './screenshot.ts'
+import {
+  createLocalScreenshot,
+  pastedImage,
+  mergeScreenshotLines,
+  recognizeScreenshot,
+  splitTranscript,
+  transcribeLines,
+} from './screenshot.ts'
 import { parsePastedConversation } from './pasted-conversation.ts'
 
 const image = new File(['fixture'], 'test.png', { type: 'image/png' })
@@ -9,21 +16,40 @@ const image = new File(['fixture'], 'test.png', { type: 'image/png' })
 test('typed messages require an explicit speaker and preserve the transcribed text', () => {
   assert.throws(() => transcribeLines([{ side: '', text: '我：不猜' }]))
   assert.throws(() => transcribeLines([{ side: '我', text: '一条\n对方：另一条' }]))
+  assert.throws(() => transcribeLines([{ side: '对方', text: '\u200b\u2060' }]))
   assert.throws(() => transcribeLines([{ side: '对方', text: ' ' }]))
-  const text = transcribeLines([{ side: '对方', text: ' 先核对：配件 ' }, { side: '我', text: '可以' }])
+  const text = transcribeLines([
+    { side: '对方', text: ' 先核对：配件 ' },
+    { side: '我', text: '可以' },
+  ])
   const rows = parsePastedConversation(text, 'fixture').messages
-  assert.deepEqual(rows.map((row) => [row.senderId, row.content]), [['peer', ' 先核对：配件 '], ['self', '可以']])
+  assert.deepEqual(
+    rows.map((row) => [row.senderId, row.content]),
+    [
+      ['peer', ' 先核对：配件 '],
+      ['self', '可以'],
+    ]
+  )
   assert.equal(pastedImage(null), undefined)
 })
 
 test('replacing or clearing a pending preview prevents late images from returning', async () => {
   const released: string[] = []
   let serial = 0
-  const urls = { createObjectURL: () => `blob:${++serial}`, revokeObjectURL: (id: string) => { released.push(id) } }
+  const urls = {
+    createObjectURL: () => `blob:${++serial}`,
+    revokeObjectURL: (id: string) => {
+      released.push(id)
+    },
+  }
   const finish: Array<() => void> = []
-  const view = createLocalScreenshot(urls, () => new Promise((resolve) => {
-    finish.push(() => resolve({ width: 800, height: 600 }))
-  }))
+  const view = createLocalScreenshot(
+    urls,
+    () =>
+      new Promise((resolve) => {
+        finish.push(() => resolve({ width: 800, height: 600 }))
+      })
+  )
   const first = view.replace(image)
   const second = view.replace(image)
   finish[1]()
@@ -40,10 +66,15 @@ test('replacing or clearing a pending preview prevents late images from returnin
 
 test('unsupported or invalid pictures never leave a stale preview', async () => {
   const released: string[] = []
-  const view = createLocalScreenshot({
-    createObjectURL: () => 'blob:fixture',
-    revokeObjectURL: (id) => { released.push(id) },
-  }, async () => ({ width: 10000, height: 9000 }))
+  const view = createLocalScreenshot(
+    {
+      createObjectURL: () => 'blob:fixture',
+      revokeObjectURL: (id) => {
+        released.push(id)
+      },
+    },
+    async () => ({ width: 10000, height: 9000 })
+  )
   await assert.rejects(view.replace(new File(['bad'], 'bad.svg', { type: 'image/svg+xml' })))
   await assert.rejects(view.replace(image))
   assert.deepEqual(released, ['blob:fixture'])
@@ -73,7 +104,10 @@ test('manual edits respect both screenshot limits without losing corrections', (
 
 test('pasted recognition preserves spacing and treats speaker-like text as unassigned', () => {
   const lines = splitTranscript([{ rawValue: ' 我：清单  \r\n\r\n对方：确认\u2028价格：另谈' }])
-  assert.deepEqual(lines.map((row) => row.text), [' 我：清单  ', '对方：确认', '价格：另谈'])
+  assert.deepEqual(
+    lines.map((row) => row.text),
+    [' 我：清单  ', '对方：确认', '价格：另谈']
+  )
   assert.ok(lines.every((row) => row.side === ''))
   assert.throws(() => transcribeLines(lines))
   assert.throws(() => splitTranscript([{ rawValue: '行\n'.repeat(101) }]))
@@ -84,7 +118,10 @@ test('detected text never guesses speakers or silently drops long conversations'
   const imageElement = {} as HTMLImageElement
   const detect = async () => [{ rawValue: '我：先确认\r\n 对方：好 \n' }, { rawValue: '价格：另谈' }]
   const lines = await recognizeScreenshot({ detect }, imageElement)
-  assert.deepEqual(lines.map((row) => row.text), ['我：先确认', ' 对方：好 ', '价格：另谈'])
+  assert.deepEqual(
+    lines.map((row) => row.text),
+    ['我：先确认', ' 对方：好 ', '价格：另谈']
+  )
   assert.ok(lines.every((row) => row.side === ''))
   assert.throws(() => transcribeLines(lines))
   const excess = ['文字\n'.repeat(101), '字'.repeat(12001)]
