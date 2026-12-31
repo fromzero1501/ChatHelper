@@ -58,6 +58,20 @@ const preserved: string[] = [
   '退押金要什么手续？',
 ]
 
+test('blocks explicit promises to issue refunds but not applications or denials', () => {
+  for (const text of [
+    '我同意为您办理退款。',
+    '我同意给您办理退款。',
+    '我一定给您办理退款。',
+    '我保证会为您办理退款。',
+  ]) {
+    assert.deepEqual(guardReply(text).violations, ['refund'], text)
+  }
+  for (const text of ['我同意为您办理退款申请。', '我不保证会为您办理退款。']) {
+    assert.equal(guardReply(text).ok, true, text)
+  }
+})
+
 test('distinguishes issuing refunds from explaining or applying for them', () => {
   for (const text of [
     '我现在就给您办理退款。',

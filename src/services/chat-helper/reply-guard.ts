@@ -125,7 +125,7 @@ const patterns: Record<CommitmentKind, RegExp[]> = {
     ),
     /^(?:这笔)?(?:货款|款项|钱|款)已经?按?原路退(?:回|还)了?$/u,
     new RegExp(
-      `^(?:${subject}(?:会|将)?|(?:${subject})?(?:已经?|这就|${time}))${target}?办(?:理|好)?了?退款(?=了?$|并|然后)`,
+      `^(?:${subject}(?:会|将|${assurance}(?:会|将)?)?|(?:${subject})?(?:已经?|这就|${time}))${target}?办(?:理|好)?了?退款(?=了?$|并|然后)`,
       'u'
     ),
     new RegExp(`${subject}${lead}${target}?${refundAction}`, 'u'),
