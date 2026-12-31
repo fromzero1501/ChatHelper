@@ -90,9 +90,13 @@ export function createReplySession(complete: CompleteDraft) {
         const kinds = review.violations.map((kind) => commitmentLabels[kind]).join('、')
         throw new Error(`建议中有未经确认的${kinds}承诺，已拦截。请重新生成或自行核对。`)
       }
-      // Keep ordinary numbered lists; only reject paired alternative labels.
-      const labelText = text.replace(/\*\*/gu, '')
-      if (/^(回复|建议)[ \t]*[一1１][ \t]*[:：][\s\S]*?[\r\n][ \t]*\1[ \t]*[二2２][ \t]*[:：]/u.test(labelText)) {
+      // Normalize labels only for detection. Keep the original reply and ordinary lists intact.
+      const labels = text
+        .normalize('NFKC')
+        .replace(/[*_`]/gu, '')
+        .replace(/^[ \t]*(?:#{1,6}|>|[-+]|[12][.)、])[ \t]*/gmu, '')
+        .trimStart()
+      if (/^(回复|建议)[ \t]*[一1][ \t]*:[\s\S]*?\s\1[ \t]*[二2][ \t]*:/u.test(labels)) {
         throw new Error('建议中包含多条备选回复，已拦截。请重新生成一条回复。')
       }
       return text
