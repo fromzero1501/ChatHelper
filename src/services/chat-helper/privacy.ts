@@ -129,7 +129,7 @@ export function overlapsPrivate(text: string, limits: string): boolean {
       lines[index] = lines[index].slice(marker[0].length)
     }
   }
-  const accountLabel = /微\s*信(?:\s*号)?\s*[:是为]\s*([a-z][a-z0-9_-]{5,19})(?![a-z0-9_-])/giu
+  const accountLabel = /微\s*信(?:\s*号)?\s*[:=是为]\s*([a-z][a-z0-9_-]{5,19})(?![a-z0-9_-])/giu
   // Separate labelled accounts before grouping thousands: sample_8 350元 is not sample_8350.
   const parts = lines.flatMap((line) => {
     const separated = line.replace(accountLabel, '$&:')
@@ -154,7 +154,7 @@ export function overlapsPrivate(text: string, limits: string): boolean {
     const accounts = [...part.matchAll(accountLabel)]
     const compactAccount = accounts.length
       ? null
-      : /^(?:客户的?|我的|私人)?微信号?[:是为]([a-z][a-z0-9_-]{5,19})$/iu.exec(literal)
+      : /^(?:客户的?|我的|私人)?微信号?[:=是为]([a-z][a-z0-9_-]{5,19})$/iu.exec(literal)
     if (compactAccount) accounts.push(compactAccount)
     if (accounts.length) {
       hasAccount = true
