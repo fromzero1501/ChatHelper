@@ -119,13 +119,14 @@ export function overlapsPrivate(text: string, limits: string): boolean {
   const output = fold(text)
   if (!output) return false
   // Treat consecutive numbered lines as a list, not as prices. Preserve decimal amounts.
-  const numbered = /^[ \t]*(\d{1,2})(?:\.[ \t]+|、[ \t]*)(?=\S)/u
   const lines = privateLines(limits).filter((line) => line.trim())
-  const isList = numbered.exec(lines[0])?.[1] === '1' && numbered.exec(lines[1] ?? '')?.[1] === '2'
+  const markers = lines.map((line) => /^[ \t]*(?:\((\d{1,2})\)|(\d{1,2})(?:\.(?=[ \t])|[、)]))[ \t]*(?=\S)/u.exec(line))
+  const matchesIndex = (index: number) => (markers[index]?.[1] ?? markers[index]?.[2]) === String(index + 1)
+  const isList = matchesIndex(0) && matchesIndex(1)
   if (isList) {
-    for (const [index, line] of lines.entries()) {
-      if (numbered.exec(line)?.[1] !== String(index + 1)) break
-      lines[index] = line.replace(numbered, '')
+    for (const [index, marker] of markers.entries()) {
+      if (!marker || !matchesIndex(index)) break
+      lines[index] = lines[index].slice(marker[0].length)
     }
   }
   const parts = lines.flatMap((line) => normalizePrices(line).split(/[,。;、!?]/u))
