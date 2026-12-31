@@ -154,7 +154,7 @@ function splitClauses(text: string): Clause[] {
     .replace(/\u20E3/gu, '')
     .replace(/\r\n?|[\u2028\u2029]/gu, '\n')
     // Preserve valid clock times before splitting on ordinary colons.
-    .replace(/(?<!\d)([01]?\d|2[0-3]):([0-5]\d)(?!\d)/gu, '$1时$2分')
+    .replace(/(?<!\d)([01]?\d|2[0-3])[ \t]*:[ \t]*([0-5]\d)(?!\d)/gu, '$1时$2分')
     // Keep thousands separators inside monetary amounts from ending the clause.
     .replace(/(?<=\d),(?=\d{3}(?!\d))/gu, '')
   const result: Clause[] = []
