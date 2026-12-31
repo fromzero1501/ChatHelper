@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+import { isQuotableContent } from './history.ts'
+
 export interface EvidenceMessage {
   sessionId: string
   speaker: string
@@ -21,9 +23,7 @@ export type EvidenceRejection =
   | 'speaker_mismatch'
   | 'quote_mismatch'
 
-export type EvidenceVerification =
-  | { ok: true; message: EvidenceMessage }
-  | { ok: false; reason: EvidenceRejection }
+export type EvidenceVerification = { ok: true; message: EvidenceMessage } | { ok: false; reason: EvidenceRejection }
 
 function isNonEmptyText(value: unknown): value is string {
   return typeof value === 'string' && value.trim().length > 0
@@ -33,15 +33,12 @@ function isNonEmptyText(value: unknown): value is string {
  * Verify that a citation names exactly one message by session, speaker, and message id,
  * and that its quote appears verbatim as one contiguous span of that message.
  */
-export function verifyEvidence(
-  citation: EvidenceCitation,
-  messages: readonly EvidenceMessage[]
-): EvidenceVerification {
+export function verifyEvidence(citation: EvidenceCitation, messages: readonly EvidenceMessage[]): EvidenceVerification {
   if (
     !isNonEmptyText(citation.sessionId) ||
     !isNonEmptyText(citation.speaker) ||
     !Number.isInteger(citation.messageId) ||
-    !isNonEmptyText(citation.quote)
+    !isQuotableContent(citation.quote)
   ) {
     return { ok: false, reason: 'invalid_citation' }
   }

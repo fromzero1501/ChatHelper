@@ -43,7 +43,10 @@ test('the example response passes both citation parsing and profile review', () 
   const proposed = parseObservationResponse(request, example.slice('格式：'.length))
   const reviewed = reviewObservations(request.scope, request.messages, proposed)
   assert.equal(reviewed.length, 1)
-  assert.deepEqual(reviewed[0].citations.map((citation) => citation.messageId), [1, 2])
+  assert.deepEqual(
+    reviewed[0].citations.map((citation) => citation.messageId),
+    [1, 2]
+  )
 })
 
 test('builds a request only from the stable counterpart senderId in one session', () => {
@@ -89,7 +92,10 @@ test('excludes message ids repeated anywhere in the session as ambiguous', () =>
     row({ messageId: 3, content: '唯一可引用' }),
   ]
   const request = buildObservationRequest({ sessionId: 's-a', senderId: 'u-other' }, selected)
-  assert.deepEqual(request.messages.map((message) => message.messageId), [3])
+  assert.deepEqual(
+    request.messages.map((message) => message.messageId),
+    [3]
+  )
 })
 
 test('rejects missing scope or no eligible counterpart messages', () => {
@@ -97,10 +103,7 @@ test('rejects missing scope or no eligible counterpart messages', () => {
     () => buildObservationRequest({ sessionId: '  ', senderId: 'u-other' }, [row({ messageId: 1 })]),
     /sessionId/
   )
-  assert.throws(
-    () => buildObservationRequest({ sessionId: 's-a', senderId: '' }, [row({ messageId: 1 })]),
-    /senderId/
-  )
+  assert.throws(() => buildObservationRequest({ sessionId: 's-a', senderId: '' }, [row({ messageId: 1 })]), /senderId/)
   assert.throws(
     () =>
       buildObservationRequest({ sessionId: 's-a', senderId: 'u-other' }, [
@@ -109,10 +112,7 @@ test('rejects missing scope or no eligible counterpart messages', () => {
     /no selected messages/
   )
   assert.throws(
-    () =>
-      buildObservationRequest({ sessionId: 's-a', senderId: 'u-other' }, [
-        row({ messageId: 1, sessionId: 's-b' }),
-      ]),
+    () => buildObservationRequest({ sessionId: 's-a', senderId: 'u-other' }, [row({ messageId: 1, sessionId: 's-b' })]),
     /no selected messages/
   )
 })
@@ -172,10 +172,7 @@ test('drops observations with unbound, paraphrased, ambiguous, or mismatched quo
     { summary: '缺少消息标识', citations: [{ quote: '先发清单我看看' }] },
   ]
   for (const observation of badObservations) {
-    assert.deepEqual(
-      parseObservationResponse(request, JSON.stringify({ observations: [observation] })),
-      []
-    )
+    assert.deepEqual(parseObservationResponse(request, JSON.stringify({ observations: [observation] })), [])
   }
 })
 
@@ -235,7 +232,36 @@ test('leaves two-distinct-message and deduplication rules to profile verificatio
   )
   assert.equal(parsed.length, 3)
   const reviewed = reviewObservations(request.scope, request.messages, parsed)
-  assert.deepEqual(reviewed.map((observation) => observation.summary), ['两条可验证'])
+  assert.deepEqual(
+    reviewed.map((observation) => observation.summary),
+    ['两条可验证']
+  )
+})
+
+test('drops invisible summaries and excerpts but preserves visible quotes verbatim', () => {
+  const first = '\u200B先看清单 👩‍💻'
+  const request = buildObservationRequest({ sessionId: 's-a', senderId: 'u-other' }, [
+    row({ messageId: 11, content: first }),
+    row({ messageId: 12, content: '周二核对' }),
+  ])
+  const citations = [
+    { messageId: 11, quote: first },
+    { messageId: 12, quote: '周二核对' },
+  ]
+  const valid = { summary: '先核对明细', citations }
+  const observations = [
+    { summary: '\u2060\uFE0F', citations },
+    { summary: '没有可见引用', citations: [{ messageId: 11, quote: '\u200B' }, citations[1]] },
+    valid,
+  ]
+  const parsed = parseObservationResponse(request, JSON.stringify({ observations }))
+  assert.deepEqual(
+    parsed.map((entry) => entry.summary),
+    [valid.summary]
+  )
+  const reviewed = reviewObservations(request.scope, request.messages, parsed)
+  assert.equal(reviewed.length, 1)
+  assert.equal(reviewed[0].citations[0].quote, first)
 })
 
 test('rejects malformed responses and skips structurally invalid entries', () => {
@@ -243,15 +269,9 @@ test('rejects malformed responses and skips structurally invalid entries', () =>
     row({ messageId: 11, content: '先发清单我看看' }),
   ])
   assert.throws(() => parseObservationResponse(request, 'not json'), /JSON/)
-  assert.throws(
-    () => parseObservationResponse(request, JSON.stringify({ observations: {} })),
-    /observations array/
-  )
+  assert.throws(() => parseObservationResponse(request, JSON.stringify({ observations: {} })), /observations array/)
   assert.deepEqual(
-    parseObservationResponse(
-      request,
-      JSON.stringify({ observations: [null, 'x', { summary: ' ', citations: [] }] })
-    ),
+    parseObservationResponse(request, JSON.stringify({ observations: [null, 'x', { summary: ' ', citations: [] }] })),
     []
   )
 })

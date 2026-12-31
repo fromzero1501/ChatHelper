@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { verifyEvidence, type EvidenceCitation, type EvidenceMessage } from './evidence.ts'
-import type { SelectedHistoryMessage } from './history.ts'
+import { isQuotableContent, type SelectedHistoryMessage } from './history.ts'
 import type { Observation, PersonScope } from './profile.ts'
 
 export interface ObservationScope {
@@ -104,12 +104,7 @@ export function parseObservationResponse(request: ObservationRequest, response: 
     if (!isRecord(entry)) continue
     const summary = entry.summary
     const rawCitations = entry.citations
-    if (
-      typeof summary !== 'string' ||
-      !summary.trim() ||
-      !Array.isArray(rawCitations) ||
-      rawCitations.length === 0
-    ) {
+    if (!isQuotableContent(summary) || !Array.isArray(rawCitations) || rawCitations.length === 0) {
       continue
     }
 
