@@ -136,8 +136,12 @@ export function overlapsPrivate(text: string, limits: string): boolean {
         ''
       )
     // Match complete account tokens, including labels embedded in other instructions.
-    const wechat = /^(?:客户的?|我的|私人)?微信号?[:是为]([a-z][a-z0-9_-]{5,19})$/iu.exec(literal)
-    const accounts = wechat ? [wechat] : [...part.matchAll(accountLabel)]
+    // Read the token before removing spaces, so a following number stays independent.
+    const accounts = [...part.matchAll(accountLabel)]
+    const compactAccount = accounts.length
+      ? null
+      : /^(?:客户的?|我的|私人)?微信号?[:是为]([a-z][a-z0-9_-]{5,19})$/iu.exec(literal)
+    if (compactAccount) accounts.push(compactAccount)
     if (accounts.length) {
       hasAccount = true
       const ids = normalizeForComparison(text)
@@ -145,7 +149,7 @@ export function overlapsPrivate(text: string, limits: string): boolean {
         .match(/[a-z0-9_-]+/gu)
       if (accounts.some((account) => ids?.includes(account[1].toLowerCase()))) return true
       // Only remove the labelled tokens. A limit on the same line still applies.
-      if (!wechat) amountParts.push(part.replace(accountLabel, ';'))
+      if (!compactAccount) amountParts.push(part.replace(accountLabel, ';'))
       continue
     }
     amountParts.push(part)
