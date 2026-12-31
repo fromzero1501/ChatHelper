@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { reviewMessages } from './review-messages'
 import { reviewDraftPrice, reviewQuote } from '../../services/chat-helper/transaction'
 
+const { t } = useI18n({ useScope: 'local', messages: reviewMessages })
 const side = ref<'buy' | 'sell' | ''>('')
 const limit = ref('')
 const quote = ref('')
@@ -28,6 +31,28 @@ const messages = {
   amount_in_range: '识别出的单笔金额在范围内。请另行核对数量、费用和条件。',
 } as const
 
+function hasInput() {
+  return Boolean(limit.value.trim() || quote.value.trim())
+}
+
+function confirmDiscard() {
+  return !hasInput() || window.confirm(t('discardAmounts'))
+}
+
+function changeSide(event: Event) {
+  const select = event.target as HTMLSelectElement
+  const next = select.value
+  if (next === side.value) return
+  if ((next !== '' && next !== 'buy' && next !== 'sell') || !confirmDiscard()) {
+    select.value = side.value
+    return
+  }
+  clear()
+  side.value = next
+}
+
+defineExpose({ hasInput, confirmDiscard })
+
 function clear() {
   limit.value = ''
   quote.value = ''
@@ -43,7 +68,7 @@ function clear() {
     <summary class="cursor-pointer font-medium">核对报价 · 仅本机</summary>
     <p class="my-2 text-xs text-gray-500">选定身份和底线后，本机还会核对草稿中的单笔人民币金额。这里只提示，不会阻止复制。</p>
     <label class="flex items-center gap-2">我的身份
-      <select v-model="side" class="rounded border p-1 dark:bg-gray-900" @change="clear">
+      <select :value="side" class="rounded border p-1 dark:bg-gray-900" @change="changeSide">
         <option value="">请选择</option>
         <option value="buy">买家</option>
         <option value="sell">卖家</option>

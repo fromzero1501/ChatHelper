@@ -147,7 +147,7 @@ export function createCommunicationPanelController(options: CommunicationPanelOp
 
 <script setup lang="ts">
 import TradeCheck from './TradeCheck.vue'
-import { computed, onBeforeUnmount, reactive, watch } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { expertLabels, prepareBrief } from '@/services/chat-helper/brief'
 
 const props = defineProps<{
@@ -164,6 +164,8 @@ const controller = createCommunicationPanelController({
   copy: (text) => navigator.clipboard.writeText(text),
 })
 const state = controller.state
+const trade = ref<InstanceType<typeof TradeCheck>>()
+const showsTrade = (mode: Mode) => mode === 'negotiation' || mode === 'auto'
 
 const expertOptions = computed(() =>
   COMMUNICATION_MODES.map((mode) => ({ value: mode, label: expertLabels[mode] }))
@@ -178,6 +180,7 @@ watch(
 onBeforeUnmount(() => controller.dispose())
 
 function selectMode(mode: Mode) {
+  if (!showsTrade(mode) && trade.value?.confirmDiscard() === false) return
   state.mode = mode
 }
 
@@ -192,7 +195,7 @@ watch(
 )
 defineExpose({
   invalidateDraft: controller.invalidateDraft,
-  hasInput: () => Boolean(state.incoming.trim() || state.goal.trim() || state.limits?.trim()),
+  hasInput: () => Boolean(state.incoming.trim() || state.goal.trim() || state.limits.trim() || trade.value?.hasInput()),
 })
 </script>
 
@@ -263,7 +266,7 @@ defineExpose({
         仅在本机检查相同的字词和数字，不会把这栏内容发给模型。换种说法可能识别不到，复制前请核对。
       </span>
     </label>
-      <TradeCheck :draft="state.suggestion" v-if="state.mode === 'negotiation' || state.mode === 'auto'" />
+    <TradeCheck v-if="showsTrade(state.mode)" ref="trade" :draft="state.suggestion" />
 
     <div class="flex items-center gap-2">
       <button

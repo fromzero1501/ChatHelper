@@ -205,6 +205,63 @@ test('私密限制变化后保留手写更正，临时文字处理前锁定关�
   assert.equal(picker().busy, false)
 })
 
+test('只填本机金额也保护回复，取消切换方向或买卖身份时保留金额', async () => {
+  const history = mountHistory()
+  history.modules['../../services/chat-helper/transaction'] = await import('../../services/chat-helper/transaction.ts')
+  function setup(filename: string, props: Record<string, unknown>) {
+    const { descriptor, errors } = parse(readFileSync(new URL(filename, import.meta.url), 'utf8'), { filename })
+    assert.deepEqual(errors, [])
+    const script = compileScript(descriptor, { id: filename })
+    const component = history.evaluate(script.content).default
+    const exposed: Record<string, any> = {}
+    const state = vue.proxyRefs(
+      component.setup(props, { expose: (api: object) => Object.assign(exposed, api), emit: () => {} })
+    )
+    const template = compileTemplate({
+      id: filename,
+      filename,
+      source: descriptor.template.content,
+      compilerOptions: { bindingMetadata: script.bindings },
+    })
+    assert.deepEqual(template.errors, [])
+    const render = history.evaluate(template.code).render
+    return { state, exposed, render: () => render({}, [], props, state, {}, {}) }
+  }
+  const panel = setup('CommunicationPanel.vue', { scopeId: 'fixture' })
+  const trade = setup('TradeCheck.vue', { draft: '' })
+  panel.state.trade = trade.exposed
+  Object.assign(history.props, { hasReplyInput: panel.exposed.hasInput })
+  trade.state.side = 'buy'
+  assert.equal(panel.exposed.hasInput(), false)
+  trade.state.limit = '82'
+  assert.equal((history.exposed.confirmClose as () => boolean)(), false)
+  panel.state.selectMode('negotiation')
+  assert.equal(panel.state.state.mode, 'negotiation')
+  panel.state.selectMode('service')
+  assert.equal(panel.state.state.mode, 'negotiation')
+  assert.equal(trade.state.limit, '82')
+  trade.state.limit = ''
+  trade.state.quote = '98'
+  assert.equal(panel.exposed.hasInput(), true)
+  const target = { value: 'sell' }
+  const select = (node: any): any =>
+    node?.type === 'select' ? node : Array.isArray(node?.children) && node.children.map(select).find(Boolean)
+  const onChange = select(trade.render()).props.onChange
+  onChange({ target })
+  assert.equal(target.value, 'buy')
+  assert.equal(trade.state.quote, '98')
+  assert.equal(history.counts().prompts, 3)
+  history.accept()
+  target.value = 'sell'
+  onChange({ target })
+  assert.equal(trade.state.side, 'sell')
+  assert.equal(trade.state.quote, '')
+  assert.equal(panel.exposed.hasInput(), false)
+  panel.state.selectMode('service')
+  assert.equal(panel.state.state.mode, 'service')
+  assert.equal(history.counts().prompts, 4)
+})
+
 test('仅有回复输入时，取消收起、切换或清除背景不会丢失输入', async () => {
   const panel = mountHistory()
   const confirmClose = panel.exposed.confirmClose as () => boolean
