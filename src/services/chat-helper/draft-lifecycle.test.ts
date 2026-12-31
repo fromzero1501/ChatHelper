@@ -80,6 +80,10 @@ test('等值中文及混写金额不得进入请求或可复制草稿，不把�
 test('私密微信号脱离标签仍须拦截，不把另一账号误作同一人', async () => {
   for (const [limits, text] of [
     ['不要透露客户微信：sunriver', '请联系 sunriver。'],
+    ['不要透露微信号：sample_id（重要）', '请加我 sample_id。'],
+    ['不要外传我的微信号：sample_id', '请联系 SAMPLE_ID。'],
+    ['微信号：sample_8 最高3500元', '请联系 sample_8。'],
+    ['微信号：sample_8 最高3500元', '报价三千五百元。'],
     ['不要透露客户微信是sunriver', '请联系 sunriver。'],
     ['请勿公开我的微信号为 sample-id', '微信是SAMPLE-ID。'],
     ['微信号：sample_id', '请加我 SAMPLE_ID'],
@@ -103,6 +107,9 @@ test('私密微信号脱离标签仍须拦截，不把另一账号误作同一�
     ['微信号：sample_id', '请联系 our_sample_id。'],
     ['微信号：sample_id', '我会  再核对微信号。'],
     ['微信号：sample_8', '请问8号方便吗？'],
+    ['不要透露微信号：sample_8（重要）', '请问8号方便吗？'],
+    ['微信号：sample_8 最高3500元', '请联系 other_8。'],
+    ['微信号：sample_id（重要）', '请联系 sample_id_more。'],
     ['微信号：sample_8\n最高3500元', '请联系 other_8。'],
     ['微信号：sample_8', '微信号：sample_80'],
     ['微信号：sample_id', '微信号：sample-id'],

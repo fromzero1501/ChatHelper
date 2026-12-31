@@ -121,6 +121,8 @@ export function overlapsPrivate(text: string, limits: string): boolean {
   const lines = privateLines(limits)
   const parts = lines.flatMap((line) => normalizePrices(line).split(/[,。;、!?]/u))
   const amountParts: string[] = []
+  let hasAccount = false
+  const accountLabel = /微信号?\s*[:是为]\s*([a-z][a-z0-9_-]{5,19})(?![a-z0-9_-])/giu
   for (const part of parts) {
     const instruction = part.replace(/^\s*(?:[-*]\s+|•)/u, '').replace(/\s+/gu, '')
     const protectedText =
@@ -133,13 +135,17 @@ export function overlapsPrivate(text: string, limits: string): boolean {
         /^(?:请勿|切勿|禁止|不得|请?不要|不能|不许|请?别|不)(?:对外|主动)?(?:[向对跟和]对方)?(?:(?:透露|泄露)(?:给对方)?|告诉对方|提及|说出|说|提|公开)[：:\s]*/u,
         ''
       )
-    // An explicitly labelled WeChat ID can appear alone. Keep underscores and hyphens as part of the ID.
+    // Match complete account tokens, including labels embedded in other instructions.
     const wechat = /^(?:客户的?|我的|私人)?微信号?[:是为]([a-z][a-z0-9_-]{5,19})$/iu.exec(literal)
-    if (wechat) {
+    const accounts = wechat ? [wechat] : [...part.matchAll(accountLabel)]
+    if (accounts.length) {
+      hasAccount = true
       const ids = normalizeForComparison(text)
         .toLowerCase()
         .match(/[a-z0-9_-]+/gu)
-      if (ids?.includes(wechat[1].toLowerCase())) return true
+      if (accounts.some((account) => ids?.includes(account[1].toLowerCase()))) return true
+      // Only remove the labelled tokens. A limit on the same line still applies.
+      if (!wechat) amountParts.push(part.replace(accountLabel, ';'))
       continue
     }
     amountParts.push(part)
@@ -147,7 +153,6 @@ export function overlapsPrivate(text: string, limits: string): boolean {
     if (phrase && output.includes(phrase)) return true
   }
   // Exclude account digits without changing the original grouping of ordinary limits.
-  const hasAccount = amountParts.length !== parts.length
   const amountLines = hasAccount ? amountParts : lines
   const privateText = splitWrittenPrices(hasAccount ? amountParts.join(';') : limits)
   const protectedAmounts = amounts(privateText.rest)
