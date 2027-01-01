@@ -99,7 +99,7 @@ export function createReplySession(complete: CompleteDraft) {
         .replace(/\[[ \t]*(回复|建议)[ \t]*([一二12])[ \t]*\](?!\()/gu, '【$1$2】')
         .replace(/【[ \t]*(回复|建议)[ \t]*([一二12])[ \t]*】:?/gu, '$1$2:')
         .trimStart()
-      if (/^(回复|建议)[ \t]*[一1][ \t]*:[\s\S]*?[\s;。.!?]\1[ \t]*[二2][ \t]*:/u.test(labels)) {
+      if (/^(回复|建议)[ \t]*[一1][ \t]*:[\s\S]*?[\s;。.!?][”’」』"']?\1[ \t]*[二2][ \t]*:/u.test(labels)) {
         throw new Error('建议中包含多条备选回复，已拦截。请重新生成一条回复。')
       }
       return text
