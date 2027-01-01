@@ -129,8 +129,9 @@ export function overlapsPrivate(text: string, limits: string): boolean {
       lines[index] = lines[index].slice(marker[0].length)
     }
   }
+  // Paired underscores mark emphasis; any extra trailing underscores belong to the ID.
   const accountLabel =
-    /微\s*信(?:\s*号)?\s*(?:\*{1,2}\s*)?(?:[】\]]\s*)?[:=是为]\s*(?:\*{1,2}\s*)?(?:[["'“‘「『【(<`]\s*)?@?([a-z][a-z0-9_-]{5,19})(?![a-z0-9_-])/giu
+    /微\s*信(?:\s*号)?\s*(?:\*{1,2}\s*)?(?:[】\]]\s*)?[:=是为]\s*(?:\*{1,2}\s*)?(?:[["'“‘「『【(<`]\s*)?(_{1,2})?@?([a-z][a-z0-9_-]{5,19})\1(?![a-z0-9_-])/giu
   // Separate labelled accounts before grouping thousands: sample_8 350元 is not sample_8350.
   const parts = lines.flatMap((line) => {
     const separated = line.replace(accountLabel, '$&:')
@@ -152,11 +153,11 @@ export function overlapsPrivate(text: string, limits: string): boolean {
       )
     // Match complete account tokens, including labels embedded in other instructions.
     // Read the token before removing spaces, so a following number stays independent.
-    const accounts = [...part.matchAll(accountLabel)]
+    const accounts = [...part.matchAll(accountLabel)].map((match) => match[2])
     const compactAccount = accounts.length
       ? null
       : /^(?:客户的?|我的|私人)?微信号?[:=是为]([a-z][a-z0-9_-]{5,19})$/iu.exec(literal)
-    if (compactAccount) accounts.push(compactAccount)
+    if (compactAccount) accounts.push(compactAccount[1])
     if (accounts.length) {
       hasAccount = true
       const ids = normalizeForComparison(text)
@@ -164,7 +165,7 @@ export function overlapsPrivate(text: string, limits: string): boolean {
         .match(/[a-z0-9_-]+/gu)
       // Match Markdown emphasis without stripping underscores that belong to the account.
       for (const account of accounts) {
-        const id = account[1].toLowerCase()
+        const id = account.toLowerCase()
         if (ids?.includes(id) || ids?.includes(`_${id}_`) || ids?.includes(`__${id}__`)) return true
       }
       // Only remove the labelled tokens. A limit on the same line still applies.
