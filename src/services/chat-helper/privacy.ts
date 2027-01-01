@@ -130,7 +130,7 @@ export function overlapsPrivate(text: string, limits: string): boolean {
     }
   }
   const accountLabel =
-    /微\s*信(?:\s*号)?\s*[:=是为]\s*(?:[["'“‘「『【(<`]\s*)?@?([a-z][a-z0-9_-]{5,19})(?![a-z0-9_-])/giu
+    /微\s*信(?:\s*号)?\s*[:=是为]\s*(?:\*{1,2})?(?:[["'“‘「『【(<`]\s*)?@?([a-z][a-z0-9_-]{5,19})(?![a-z0-9_-])/giu
   // Separate labelled accounts before grouping thousands: sample_8 350元 is not sample_8350.
   const parts = lines.flatMap((line) => {
     const separated = line.replace(accountLabel, '$&:')
