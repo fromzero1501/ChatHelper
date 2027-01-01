@@ -3,6 +3,7 @@ export interface PreviewRow {
   messageId: number
   role: 'me' | 'other'
   content: string
+  hasReply?: boolean
 }
 
 export const roleLabels: Record<PreviewRow['role'], string> = {
@@ -167,6 +168,9 @@ function clearSelection() {
                 class="block text-xs font-medium text-amber-800 dark:text-amber-300"
               >
                 这条消息可能含引用。勾选后，生成回复时会发送整条消息，不用于人物分析。
+              </span>
+              <span v-else-if="row.hasReply" class="block text-xs font-medium text-amber-800 dark:text-amber-300">
+                这条消息是回复，不用于人物分析。
               </span>
               {{ row.content }}
             </span>

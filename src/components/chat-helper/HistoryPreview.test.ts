@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { stripTypeScriptTypes } from 'node:module'
 import test from 'node:test'
+import { compileFunction } from 'node:vm'
+import { ModuleKind, ScriptTarget, transpileModule } from 'typescript'
+import * as vue from 'vue'
+import { compileScript, parse } from 'vue/compiler-sfc'
+import { renderToString } from 'vue/server-renderer'
+import { hasInlineQuote } from '../../services/chat-helper/preview.ts'
 
 // 可见回归护栏：
 // 1. 组件默认选中记录或私自保存勾选 → 用户未确认的消息被预览或外发，父级受控状态失效。
@@ -44,10 +49,18 @@ const templateMatch = source.match(/<template>\n([\s\S]*?)<\/template>/)
 assert.ok(templateMatch, 'HistoryPreview.vue 缺少模板')
 const setup = setupMatch[1]
 const template = templateMatch[1]
-const stripped = stripTypeScriptTypes(scriptMatch[1], { mode: 'strip' })
-const previewModule = (await import(
-  `data:text/javascript;base64,${Buffer.from(stripped).toString('base64')}`
-)) as PreviewModule
+const { descriptor } = parse(source, { filename: 'HistoryPreview.vue' })
+const compiled = compileScript(descriptor, { id: 'history-preview', inlineTemplate: true })
+const { outputText } = transpileModule(compiled.content, {
+  compilerOptions: { module: ModuleKind.CommonJS, target: ScriptTarget.ES2022 },
+})
+const previewModule = {} as PreviewModule & { default: vue.Component }
+const loadPreview = compileFunction(outputText, ['exports', 'require'])
+loadPreview(previewModule, (name: string) => {
+  if (name === 'vue') return vue
+  if (name === '../../services/chat-helper/preview') return { hasInlineQuote }
+  throw new Error(`Unexpected preview import: ${name}`)
+})
 const { roleLabels, getSelectedRowIds, toggleRowSelection, resolveRowSelection, resolveClearSelection } = previewModule
 
 const rows: PreviewRow[] = [
@@ -55,6 +68,20 @@ const rows: PreviewRow[] = [
   { messageId: 102, role: 'other', content: '在吗？' },
   { messageId: 103, role: 'me', content: '很长的消息'.repeat(80) },
 ]
+
+test('预览区分回复关系和正文引用，普通消息不提示', async () => {
+  for (const [content, hasReply, expected] of [
+    ['收到，明天见', true, '这条消息是回复'],
+    ['收到，明天见', false, ''],
+    ['> 早上好', false, '可能含引用'],
+    ['> 早上好', true, '可能含引用'],
+  ] as const) {
+    const row = { messageId: 71, role: 'other', content, hasReply }
+    const html = await renderToString(vue.h(previewModule.default, { rows: [row], selectedIds: [], busy: false }))
+    assert.equal(html.split('不用于人物分析').length - 1, expected ? 1 : 0, content)
+    if (expected) assert.ok(html.includes(expected))
+  }
+})
 
 test('选中状态只来自父级 selectedIds：过滤失效与重复 ID 并按记录顺序计数', () => {
   assert.deepEqual(getSelectedRowIds(rows, []), [])
