@@ -162,7 +162,11 @@ export function overlapsPrivate(text: string, limits: string): boolean {
       const ids = normalizeForComparison(text)
         .toLowerCase()
         .match(/[a-z0-9_-]+/gu)
-      if (accounts.some((account) => ids?.includes(account[1].toLowerCase()))) return true
+      // Match Markdown emphasis without stripping underscores that belong to the account.
+      for (const account of accounts) {
+        const id = account[1].toLowerCase()
+        if (ids?.includes(id) || ids?.includes(`_${id}_`) || ids?.includes(`__${id}__`)) return true
+      }
       // Only remove the labelled tokens. A limit on the same line still applies.
       if (!compactAccount) amountParts.push(part.replace(accountLabel, ';'))
       continue
