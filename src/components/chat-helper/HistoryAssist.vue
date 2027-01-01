@@ -539,9 +539,9 @@ async function analyze() {
         预览会同时列出最近发言和最多 10 条相关原文。关键词仅用于检索，不单独发给模型。
       </p>
       <HistoryScopePicker
-        :confirm-change="() => confirmDiscard('member')"
         v-model:me-id="meId"
         v-model:other-id="otherId"
+        :confirm-change="() => confirmDiscard('member')"
         :members="members"
         :busy="pending || loadingMembers || transcriptLocked"
         :show-progress="pending || loadingMembers"
@@ -609,11 +609,7 @@ async function analyze() {
             <div class="flex flex-wrap items-baseline justify-between gap-2">
               <span class="font-medium">
                 {{
-                  entry.role === 'me'
-                    ? '我 · 仅回复'
-                    : isProfileSource(entry)
-                      ? '对方 · 回复和分析'
-                      : '对方 · 含引用，仅回复'
+                  entry.role === 'me' ? '我 · 仅回复' : isProfileSource(entry) ? '对方 · 回复和分析' : '对方 · 仅回复'
                 }}
                 · #{{ entry.messageId }}
               </span>
@@ -670,7 +666,7 @@ async function analyze() {
           </p>
           <p>
             分析对方：仅发送对方的 {{ sharing.analysis.count }} 条发言，{{ sharing.analysis.characters }}
-            字。含引用的整条消息不参与分析。
+            字。带回复标记或正文含引用的消息不参与分析。
           </p>
           <p v-if="otherCount >= 2 && !hasEvidence" role="status" class="text-xs text-gray-600 dark:text-gray-300">
             勾选的对方发言内容相同。请再选一条不同的原话，才能分析。
