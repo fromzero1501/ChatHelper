@@ -185,7 +185,7 @@ function splitClauses(text: string): Clause[] {
     const parts = body
       .split(clauseBoundary)
       .flatMap((part) =>
-        /^(?:如果|假如|假设|要是|若|假使)/u.test(part)
+        /^(?:如果|假如|假设|要是|若|假使)(?!.+我(?:就|会))/u.test(part)
           ? [part]
           : part.split(/(?=[你您]还(?:有(?:别的|其[他它]的?|什么)?(?:问题|疑问)|需要(?:别的|其[他它]的?)?帮助)吗)/u)
       )
