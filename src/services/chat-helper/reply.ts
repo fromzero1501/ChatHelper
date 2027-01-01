@@ -95,7 +95,7 @@ export function createReplySession(complete: CompleteDraft) {
         .normalize('NFKC')
         .replace(/[*_`]/gu, '')
         .replace(/(回复|建议)[ \t]*\([ \t]*([一二12])[ \t]*\)(?=[ \t]*:)/gu, '$1$2')
-        .replace(/^[ \t]*(?:#{1,6}|>|[-+]|[12][.)、])[ \t]*/gmu, '')
+        .replace(/^[ \t]*(?:#{1,6}|>|[-+•]|[12][.)、])[ \t]*/gmu, '')
         .replace(/\[[ \t]*(回复|建议)[ \t]*([一二12])[ \t]*\](?!\()/gu, '【$1$2】')
         .replace(/【[ \t]*(回复|建议)[ \t]*([一二12])[ \t]*】:?/gu, '$1$2:')
         .trimStart()
